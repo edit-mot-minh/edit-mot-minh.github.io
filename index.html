@@ -371,7 +371,12 @@ button,input,select{font:inherit;color:inherit}
 .wextra{display:contents}
 .pvw{display:flex;flex-direction:column;align-items:center}
 .pvw .pw{margin:0 auto}
-.ws #flist>.grid{max-width:1100px;margin:0 auto;width:100%}
+.ws #flist>.grid{max-width:1100px;margin:0 auto;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.ws #flist>.grid .pg{padding:12px}
+.ws #flist>.grid .th{aspect-ratio:4/5}
+.ws #flist>.grid .pn{font-size:15px;margin:10px 0 8px}
+.ws #flist>.grid .pb button{height:40px;font-size:16px}
+@media(max-width:900px){.ws #flist>.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .ed .etb{background:var(--side);border-bottom:1px solid var(--line);margin:8px -4px 16px;padding:10px 4px 6px}
 .modes button,.props button{background:var(--surf)!important;border-color:var(--line)!important}
@@ -741,7 +746,7 @@ async function loadOrg(fs){
   org={pages:range(0,pdf.numPages).map(i=>({i,rot:0,del:false})),thumbs:[],file:f};drawOrg();
   for(let n=1;n<=pdf.numPages;n++){
     if(!org||org.file!==f)return;
-    const p=await pdf.getPage(n),v=p.getViewport({scale:1}),{c}=await renderPage(pdf,n,160/Math.max(v.width,v.height));
+    const p=await pdf.getPage(n),v=p.getViewport({scale:1}),{c}=await renderPage(pdf,n,560/Math.max(v.width,v.height));
     org.thumbs[n-1]=c.toDataURL('image/jpeg',.8);
     document.querySelectorAll(`img[data-i="${n-1}"]`).forEach(im=>im.src=org.thumbs[n-1]);
   }
