@@ -351,6 +351,7 @@ button,input,select{font:inherit;color:inherit}
 .ws #tDesc,.ws #drop,.ws #actRow,.ws #flist>.fi,.ws .opts .note{display:none!important}
 .ws .wcol{display:flex;flex-direction:column;max-width:none}
 .ws .bar,.ws #res{order:-1;width:100%;max-width:1000px;margin-left:auto;margin-right:auto}
+.ws #res{display:none!important}
 .ws #flist>.info{max-width:900px;margin:0 auto 14px}
 .wopts{display:contents}
 .ws .wtools .opts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0}
@@ -1627,7 +1628,9 @@ $('#run').addEventListener('click',async()=>{
     results.forEach(r=>libAdd(new File([r.blob],r.name,{type:r.blob.type||''}),tool.lib,TONE[tool.id]));
     if(tool.id==='compare')say(cmpView&&results.length?'Xong. Bấm "Tải về" ở phần Kết quả bên dưới để lưu file.':'');
     else if(results.length===1){say(Tf('Đã tạo xong {0}. Đang mở hộp thoại lưu…',results[0].name));await save(results[0].blob,results[0].name)}
+    else if($('#work').classList.contains('ws')){const z=results.find(r=>/\.zip$/.test(r.name))||results[0];say(Tf('Đã tạo xong {0}. Đang mở hộp thoại lưu…',z.name));await save(z.blob,z.name)}
     else say('Xong. Bấm "Tải về" ở phần Kết quả bên dưới để lưu file.');
+    if($('#work').classList.contains('ws'))setTimeout(()=>{if(!busyNow)$('#prog').style.width='0'},900);
   }
   catch(e){console.error(e);say(errMsg(e),1);$('#prog').style.width='0'}
   finally{busyNow=false;upd()}
