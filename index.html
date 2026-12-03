@@ -1487,8 +1487,8 @@ $('#libQ').addEventListener('input',libRender);
 $('#libList').addEventListener('click',e=>{const li=e.target.closest('.li');if(!li)return;const it=LIB.find(x=>x.id===li.dataset.l);if(!it)return;const b=e.target.closest('[data-la]');
   if(b&&b.dataset.la==='dl'){save(it.file,it.file.name);return}
   if(b&&b.dataset.la==='rm'){LIB.splice(LIB.indexOf(it),1);if(libCur===it.id)libCur=null;libRender();
-    const same=f=>f===it.file||(f.name===it.file.name&&f.size===it.file.size&&f.lastModified===it.file.lastModified);
-    if(cur&&files.some(same)){files=files.filter(f=>!same(f));op=null;org=null;ed=null;results=[];cmpView='';if(edRO)edRO.disconnect();
+    const inLib=f=>LIB.some(x=>x.file===f||(x.file.name===f.name&&x.file.size===f.size));
+    if(cur&&files.length&&!files.every(inLib)){files=files.filter(inLib);op=null;org=null;ed=null;results=[];cmpView='';if(edRO)edRO.disconnect();
       $('#tDesc').hidden=false;$('#drop').hidden=false;$('#actRow').hidden=false;$('#sbar').hidden=true;$('#wtools').innerHTML='';$('#wl').hidden=false;$('#flist').innerHTML='';say('');$('#prog').style.width='0';refresh()}
     return}
   if(!/\.pdf$/i.test(it.file.name)&&!isImg(it.file)){save(it.file,it.file.name);return}
