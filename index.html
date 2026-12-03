@@ -1623,7 +1623,7 @@ $('#wtools').addEventListener('click',e=>{
   if(b.dataset.g){orgG(b.dataset.g);return}
 });
 let ldT=null;function flash(ms){const o=$('#ldOv');if(!o)return;o.classList.add('on');clearTimeout(ldT);ldT=setTimeout(()=>o.classList.remove('on'),ms||200)}
-document.addEventListener('click',e=>{const b=e.target.closest('#nav .tc,#wgrid .wc,#wtools button,#libList .li,#flist .otools button,#flist .pb button,#dlBtn,#run,.cmdi');if(!b||b.disabled)return;if(b.closest('.cw')||b.dataset.hc||b.id==='wheelBtn')return;flash(200)},true);
+document.addEventListener('click',e=>{const b=e.target.closest('#nav .tc,#wgrid .wc,#wtools button,#libList .li,#flist .otools button,#flist .pb button,#dlBtn,#run,.cmdi');if(!b||b.disabled)return;if(b.closest('.cw')||b.dataset.hc||b.id==='wheelBtn'||b.dataset.ea==='undo')return;flash(200)},true);
 /* page-level clicks */
 function orgG(g){if(!org)return;if(g==='splitall'){org.splitAll=true;$('#run').click();return}if(g==='rot')org.pages.forEach(p=>p.rot=(p.rot+90)%360);else if(g==='rev')org.pages.reverse();else if(g==='blank')org.pages.push({i:-1,blank:true,rot:0,del:false});else{org.pages=org.pages.filter(p=>!p.blank);org.pages.sort((a,c)=>a.i-c.i);org.pages.forEach(p=>{p.rot=0;p.del=false})}drawOrg()}
 $('#flist').addEventListener('click',e=>{
