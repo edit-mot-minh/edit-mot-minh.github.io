@@ -226,6 +226,12 @@ button,input,select{font:inherit;color:inherit}
 .lh{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 16px;border-bottom:1px solid var(--line)}
 .lh b{font-size:14px}
 .lh>div{display:flex;align-items:center;gap:4px}
+.lh>div:first-child{min-width:0}
+.lh b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cnt2{flex:none}
+.lg span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.lfoot button{padding:0 10px;min-width:0}
+.lfoot button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .lh>div:last-child{flex:none}
 .cnt2{font-size:11px;font-weight:600;padding:2px 7px;border-radius:5px;background:rgba(16,185,129,.15);color:#34d399;border:1px solid rgba(16,185,129,.3);margin-left:8px}
 .lf{padding:10px 12px 0}
@@ -1514,7 +1520,7 @@ $('#run').addEventListener('click',async()=>{
   finally{busyNow=false;upd()}
 });
 /* resizable side columns; below 165px they shrink to icons */
-function setW(k,w){const el=k==='l'?$('#side'):$('#lib'),ic=w<165,W=ic?74:Math.min(480,Math.max(165,Math.round(w)));$('#shell').style.setProperty(k==='l'?'--lw':'--rw',W+'px');el.classList.toggle('icon',ic);try{localStorage.setItem('epa:w'+k,W)}catch(e){}}
+function setW(k,w){const el=k==='l'?$('#side'):$('#lib'),mn=k==='l'?165:210,ic=w<mn,W=ic?74:Math.min(480,Math.max(mn,Math.round(w)));$('#shell').style.setProperty(k==='l'?'--lw':'--rw',W+'px');el.classList.toggle('icon',ic);try{localStorage.setItem('epa:w'+k,W)}catch(e){}}
 ['l','r'].forEach(k=>{const rz=$('#rz'+k.toUpperCase());let on=false;
   rz.addEventListener('pointerdown',e=>{on=true;try{rz.setPointerCapture(e.pointerId)}catch(_){}rz.classList.add('act');e.preventDefault()});
   rz.addEventListener('pointermove',e=>{if(on)setW(k,k==='l'?e.clientX:innerWidth-e.clientX)});
