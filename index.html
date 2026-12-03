@@ -217,6 +217,7 @@ button,input,select{font:inherit;color:inherit}
       <div id="res"></div>
     </div>
   </section>
+  <div class="ldov" id="ldOv" aria-hidden="true"><i></i></div>
   <div class="dragov" id="dragOv" hidden><b>Thả tệp vào đây để mở</b><span>PDF hoặc ảnh</span></div>
 </main>
 <div class="rz" id="rzR" title="Kéo để đổi độ rộng" aria-hidden="true"></div>
@@ -346,6 +347,10 @@ button,input,select{font:inherit;color:inherit}
 .pw{width:var(--pw,100%);max-width:none!important;flex:none}
 .zoom span{cursor:pointer;user-select:none}
 .wcol:has(.ed){max-width:none}
+.ldov{position:absolute;inset:0;z-index:40;display:grid;place-items:center;background:rgba(10,10,12,.35);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .08s}
+.ldov.on{opacity:1;pointer-events:auto}
+.ldov i{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:var(--coral,#e57373);animation:ldspin .5s linear infinite}
+@keyframes ldspin{to{transform:rotate(360deg)}}
 .need{color:#fbbf24;font-size:13.5px}
 /* workspace mode */
 .ws #tDesc,.ws #drop,.ws #actRow,.ws #flist>.fi,.ws .opts .note{display:none!important}
@@ -1609,6 +1614,8 @@ $('#wtools').addEventListener('click',e=>{
   if(b.dataset.seg!==undefined){const seg=b.closest('.seg'),s=seg&&seg._sel;if(!s)return;s.value=b.dataset.seg;s.dispatchEvent(new Event('change',{bubbles:true}));seg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));return}
   if(b.dataset.g){orgG(b.dataset.g);return}
 });
+let ldT=null;function flash(ms){const o=$('#ldOv');if(!o)return;o.classList.add('on');clearTimeout(ldT);ldT=setTimeout(()=>o.classList.remove('on'),ms||200)}
+document.addEventListener('click',e=>{const b=e.target.closest('#nav .tc,#wgrid .wc,#wtools button,#libList .li,#flist .otools button,#flist .pb button,#dlBtn,#run,.cmdi');if(!b||b.disabled)return;if(b.closest('.cw')||b.dataset.hc||b.id==='wheelBtn')return;flash(200)},true);
 /* page-level clicks */
 function orgG(g){if(!org)return;if(g==='splitall'){org.splitAll=true;$('#run').click();return}if(g==='rot')org.pages.forEach(p=>p.rot=(p.rot+90)%360);else if(g==='rev')org.pages.reverse();else if(g==='blank')org.pages.push({i:-1,blank:true,rot:0,del:false});else{org.pages=org.pages.filter(p=>!p.blank);org.pages.sort((a,c)=>a.i-c.i);org.pages.forEach(p=>{p.rot=0;p.del=false})}drawOrg()}
 $('#flist').addEventListener('click',e=>{
