@@ -151,8 +151,16 @@ button,input,select{font:inherit;color:inherit}
 .tbm.on{color:#fff;border-color:transparent;background:var(--coral2)}.tbm.on.m-text{background:#2563eb}.tbm.on.m-pen{background:#e11d48}.tbm.on.m-hl{background:#f59e0b;color:#111}.tbm.on.m-wo,.tbm.on.m-box,.tbm.on.m-select{background:#52525b}.tbm.on.m-rdl,.tbm.on.m-rd{background:#be123c}
 .tbm.danger{background:rgba(244,63,94,.18);color:#fda4af;border-color:rgba(244,63,94,.3)}
 .cw,.more{position:relative;display:inline-flex}
-.wheel{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:conic-gradient(red,yellow,lime,aqua,blue,magenta,red);display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:0 2px 6px rgba(0,0,0,.4)}
-.wheel i{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.45)}
+.wheel{height:34px;display:inline-flex;align-items:center;gap:6px;padding:0 9px 0 6px;border-radius:11px;border:1px solid rgba(255,255,255,.1);background:#222;color:#a1a1aa;cursor:pointer;transition:background .15s,border-color .15s}
+.wheel:hover{background:#2c2c30;border-color:rgba(255,255,255,.18);color:#fff}
+.wheel .ring{position:relative;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(from 0deg,#ff3b3b,#ff9f1c,#ffe14d,#3ddc84,#22d3ee,#3b82f6,#a855f7,#ec4899,#ff3b3b);box-shadow:0 0 0 1px rgba(255,255,255,.12),0 2px 8px rgba(0,0,0,.45);transition:transform .35s cubic-bezier(.3,1.4,.5,1)}
+.wheel .ring::after{content:'';position:absolute;inset:3px;border-radius:50%;background:#222;transition:background .15s}
+.wheel:hover .ring{transform:rotate(60deg) scale(1.06)}
+.wheel:hover .ring::after{background:#2c2c30}
+.cw:has(.wpop:not([hidden])) .wheel{border-color:rgba(255,255,255,.28);background:#2c2c30;color:#fff}
+.cw:has(.wpop:not([hidden])) .chev{transform:rotate(180deg)}
+.wheel .chev{width:13px;height:13px;transition:transform .2s}
+.wheel i{position:relative;z-index:1;width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,255,255,.85),0 1px 3px rgba(0,0,0,.5)}
 .wpop,.mpop{position:absolute;top:40px;left:0;z-index:40;background:#1f1f23;border:1px solid rgba(255,255,255,.15);border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.6);padding:12px}
 .wpop{width:224px}.wh{display:flex;justify-content:space-between;font-size:12px;margin-bottom:8px;font-weight:600}.wh span{font:11px ui-monospace,monospace;color:var(--mute)}
 .wwrap{position:relative;width:160px;height:160px;margin:0 auto 10px}#wcv{display:block;border-radius:50%;cursor:crosshair;width:160px;height:160px;touch-action:none}
@@ -883,7 +891,7 @@ function renderTools(){
   if(red)h+=B('rdl','hl','Che dòng chữ')+B('rd','box','Che vùng (kéo chuột)')+B('select','move','Chọn / di chuyển');
   else{
     h+=B('fix','edit','Edit')+B('text','text','Thêm chữ')+B('pen','pen','Vẽ')+B('hl','hl','Bôi chữ');
-    h+=`<span class="cw"><button type="button" class="wheel" id="wheelBtn" title="Chọn màu" aria-label="Chọn màu"><i id="wdot" style="background:${curColor()}"></i></button><div class="wpop" id="wpop" hidden><div class="wh"><span style="font:600 12px 'Be Vietnam Pro',sans-serif;color:#fff">Vòng tròn chọn màu</span><span id="whx">${curColor()}</span></div><div class="wwrap"><canvas id="wcv" width="160" height="160"></canvas><i id="wmk" hidden></i></div><div class="wprev"><span class="chip" id="wpv">Aa</span><span class="wpt">${m==='hl'?'Màu bôi trên trang':'Màu chữ và nét vẽ'}</span></div><div class="wps">${pres.map(c=>`<button type="button" data-hc="${c}" class="${curColor().toUpperCase()===c?'on':''}" style="--c:${c}" aria-label="${c}"></button>`).join('')}<button type="button" class="ok" data-ea="wok">Áp dụng</button></div></div></span>`;
+    h+=`<span class="cw"><button type="button" class="wheel" id="wheelBtn" title="Chọn màu" aria-label="Chọn màu"><span class="ring"><i id="wdot" style="background:${curColor()}"></i></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="wpop" id="wpop" hidden><div class="wh"><span style="font:600 12px 'Be Vietnam Pro',sans-serif;color:#fff">Vòng tròn chọn màu</span><span id="whx">${curColor()}</span></div><div class="wwrap"><canvas id="wcv" width="160" height="160"></canvas><i id="wmk" hidden></i></div><div class="wprev"><span class="chip" id="wpv">Aa</span><span class="wpt">${m==='hl'?'Màu bôi trên trang':'Màu chữ và nét vẽ'}</span></div><div class="wps">${pres.map(c=>`<button type="button" data-hc="${c}" class="${curColor().toUpperCase()===c?'on':''}" style="--c:${c}" aria-label="${c}"></button>`).join('')}<button type="button" class="ok" data-ea="wok">Áp dụng</button></div></div></span>`;
     h+=`<button type="button" class="tbm" data-mode="img">${ic('img')}<span>Chèn ảnh / chữ ký</span></button>`;
   }
   h+=`<button type="button" class="tbm" data-ea="undo">${ic('undo')}<span>Hoàn tác</span></button>`;
