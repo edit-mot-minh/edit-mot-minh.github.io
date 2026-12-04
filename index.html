@@ -816,24 +816,32 @@ const x0=Math.min(...G.map(x=>x.bbox.x0)),x1=Math.max(...G.map(x=>x.bbox.x1)),bl
 let yb;if(bl&&bl.has_baseline!==false&&bl.x1>bl.x0){const xm=(x0+x1)/2;yb=bl.y0+(bl.y1-bl.y0)*(xm-bl.x0)/(bl.x1-bl.x0)}else yb=med(G.map(x=>x.bbox.y1));
 const top=med(G.map(x=>x.bbox.y0)),size=Math.max(4,(yb-top)/.7/s);
 const str=G.map(x=>x.text).join(' ').replace(/\s+/g,' ').trim();if(!str)continue;
-out.push({str,x:x0/s,yb:yb/s,w:(x1-x0)/s,size,fam:'serif',bold:false,italic:false,fk:null,ocr:true});
+out.push({str,x:x0/s,yb:yb/s,w:(x1-x0)/s,size,fam:'serif',bold:false,italic:false,fk:null,ocr:true,wb:G.map(q=>({t:q.text,x0:q.bbox.x0/s,x1:q.bbox.x1/s}))});
 }
 }
 return out;
 }
 /* make recognised lines look like the scan: bold where strokes are heavy, the real ink colour, and a size that fills the same width */
 function ocrStyle(runs,cv,sc){
-  const x=cv.getContext('2d'),mc=document.createElement('canvas').getContext('2d'),st=[];
-  for(const R of runs){const X=Math.max(0,Math.floor(R.x*sc)),Y=Math.max(0,Math.floor((R.yb-R.size*.72)*sc)),W=Math.max(1,Math.ceil(R.w*sc)),H=Math.max(1,Math.ceil(R.size*.72*sc));
-    let d;try{d=x.getImageData(X,Y,W,H).data}catch(_){st.push(null);continue}
-    const bg=[1,3,5].map(i=>parseInt(R.bg.slice(i,i+2),16));let n=0,r=0,g=0,b=0;
-    for(let i=0;i<d.length;i+=4){if(Math.abs(d[i]-bg[0])+Math.abs(d[i+1]-bg[1])+Math.abs(d[i+2]-bg[2])>200){n++;r+=d[i];g+=d[i+1];b+=d[i+2]}}
-    st.push({dens:n/(W*H),c:n?hex(r/n,g/n,b/n):null})}
-  const ds=st.filter(Boolean).map(s=>s.dens).sort((a,b)=>a-b),md=ds[Math.floor(ds.length/2)]||0;
-  runs.forEach((R,i)=>{const s=st[i];if(!s)return;if(s.c)R.ink=s.c;R.bold=md>0&&s.dens>md*1.32&&R.str.length>2;
-    mc.font=`${R.bold?'700 ':''}100px ${FAM.serif}`;const mw=mc.measureText(R.str).width/100;if(mw>0&&R.str.length>=4){const k=R.w/(mw*R.size);if(k>.7&&k<1.4)R.size*=k}});
-  const cnt={};runs.forEach(R=>{const k=Math.round(R.size*2)/2;cnt[k]=(cnt[k]||0)+1});const mode=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
-  if(mode)runs.forEach(R=>{if(Math.abs(R.size-mode)/mode<.09)R.size=mode});
+  const x=cv.getContext('2d'),mc=document.createElement('canvas').getContext('2d');
+  const stat=(R,x0,x1)=>{const X=Math.max(0,Math.floor(x0*sc)),Y=Math.max(0,Math.floor((R.yb-R.size*.72)*sc)),W=Math.max(1,Math.ceil((x1-x0)*sc)),H=Math.max(1,Math.ceil(R.size*.72*sc));
+    let d;try{d=x.getImageData(X,Y,W,H).data}catch(_){return null}const bg=[1,3,5].map(i=>parseInt(R.bg.slice(i,i+2),16));let n=0,r=0,g=0,b=0;
+    for(let i=0;i<d.length;i+=4){if(Math.abs(d[i]-bg[0])+Math.abs(d[i+1]-bg[1])+Math.abs(d[i+2]-bg[2])>200){n++;r+=d[i];g+=d[i+1];b+=d[i+2]}}return{dens:n/(W*H),c:n?hex(r/n,g/n,b/n):null}};
+  const all=[];for(const R of runs){R._w=(R.wb||[{t:R.str,x0:R.x,x1:R.x+R.w}]).map(w=>Object.assign({},w,stat(R,w.x0,w.x1)||{dens:0}));all.push(...R._w.map(w=>w.dens))}
+  all.sort((a,b)=>a-b);const md=all[Math.floor(all.length/2)]||0;
+  let out=[];
+  for(const R of runs){const ws=R._w;ws.forEach(w=>w.b=md>0&&w.dens>md*1.3&&w.t.length>1);
+    const segs=[];for(const w of ws){const L=segs[segs.length-1];if(L&&L.b===w.b)L.w.push(w);else segs.push({b:w.b,w:[w]})}
+    if(segs.length>1&&segs.every(s=>s.w.map(w=>w.t).join(' ').length>=2)){
+      const subs=segs.map(s=>({str:s.w.map(w=>w.t).join(' '),x:s.w[0].x0,yb:R.yb,w:s.w[s.w.length-1].x1-s.w[0].x0,size:R.size,fam:R.fam,bold:s.b,italic:false,fk:null,ocr:true}));
+      finishRuns(subs,cv,sc);out.push(...subs)}
+    else{R.bold=segs.length===1&&segs[0].b;out.push(R)}
+    delete R._w;delete R.wb}
+  for(const R of out){const s=stat(R,R.x,R.x+R.w);if(s&&s.c)R.ink=s.c;
+    mc.font=`${R.bold?'700 ':''}100px ${FAM.serif}`;const mw=mc.measureText(R.str).width/100;if(mw>0&&R.str.length>=4){const k=R.w/(mw*R.size);if(k>.7&&k<1.4)R.size*=k}}
+  const cnt={};out.forEach(R=>{const k=Math.round(R.size*2)/2;cnt[k]=(cnt[k]||0)+1});const mode=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+  if(mode)out.forEach(R=>{if(Math.abs(R.size-mode)/mode<.09)R.size=mode});
+  return out;
 }
 let ocrBusy=false;
 async function runOCR(){
@@ -844,7 +852,7 @@ ocrProg=m=>{if(m&&m.status==='recognizing text')P(done+m.progress,todo.length,'�
 for(const pi of todo){
 if(!ed||ed.file!==f)return;const cv=$('#pc'+pi);if(!cv)continue;
 const runs=await ocrRuns(cv,ed.sizes[pi][0]);if(!ed||ed.file!==f)return;
-const scp=ed.sc[pi]||cv.width/ed.sizes[pi][0];finishRuns(runs,cv,scp);ocrStyle(runs,cv,scp);ed.runs[pi]=runs;done++;drawLayer(pi);
+const scp=ed.sc[pi]||cv.width/ed.sizes[pi][0];finishRuns(runs,cv,scp);ed.runs[pi]=ocrStyle(runs,cv,scp);done++;drawLayer(pi);
 }
 ed.ocrDone=true;renderTools();P(1,1,'');setTimeout(()=>{$('#prog').style.width='0'},800);
 const n=todo.reduce((t,pi)=>t+ed.runs[pi].length,0);say(Tf('Đã nhận diện {0} dòng chữ. Rê chuột lên trang rồi bấm vào dòng muốn sửa.',n));toast(Tf('Đã nhận diện {0} dòng chữ',n));
