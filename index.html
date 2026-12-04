@@ -678,11 +678,27 @@ return k.toString().slice(1);
 }
 return null;
 }
+/* glyph advances for writing with the file's own font. Some PDFs (often ones already edited by another tool) give a glyph
+   a width of 0 in the font's /Widths, so the next letter would land on top of it: measure the real advance instead and
+   correct it with TJ spacing */
+let mcx=null;
+function advOf(F,a,codes){
+const wd=F.wd||{},txt=[...a.text];let fix=false;
+const w=codes.map((cd,i)=>{const v=wd[cd]!=null?wd[cd]:F.dw;if(v>0)return{w:v,real:v};fix=true;
+  mcx=mcx||document.createElement('canvas').getContext('2d');let m=0;
+  try{mcx.font=`${a.italic?'italic ':''}${a.bold?'700 ':''}1000px '${F.ln}',${FAM[a.fam]}`;m=mcx.measureText(txt[i]).width}catch(_){}
+  if(!(m>0)){mcx.font=`1000px ${FAM[a.fam]}`;m=mcx.measureText(txt[i]).width||600}
+  return{w:v||0,real:m}});
+return{w,fix,tw:w.reduce((t,g)=>t+g.real,0)/1000*a.size};
+}
 function writeOrig(pg,a,X,Y,r){
 const F=a.fk&&ed.fonts[a.fk];if(!F)return null;const codes=origCodes(F,a.text);if(!codes)return null;const key=origKey(pg,F);if(!key)return null;
-const hx=codes.map(c=>c.toString(16).padStart(F.comp?4:2,'0')).join(''),t=r*Math.PI/180,c=Math.cos(t),s=Math.sin(t),col=rgbH(a.color);
-const L=PDFLib;pg.pushOperators(L.pushGraphicsState(),L.setFillingRgbColor(col.red,col.green,col.blue),L.beginText(),L.setFontAndSize(key,a.size),L.setTextMatrix(c,s,-s,c,X,Y),L.showText(L.PDFHexString.of(hx)),L.endText(),L.popGraphicsState());
-const wd=F.wd||{};return codes.reduce((t,cd)=>t+((wd[cd]!=null?wd[cd]:F.dw)||600),0)/1000*a.size;
+const H1=cd=>cd.toString(16).padStart(F.comp?4:2,'0'),t=r*Math.PI/180,c=Math.cos(t),s=Math.sin(t),col=rgbH(a.color),A=advOf(F,a,codes);
+const L=PDFLib;let show;
+if(!A.fix)show=L.showText(L.PDFHexString.of(codes.map(H1).join('')));
+else{const arr=[];codes.forEach((cd,i)=>{arr.push(L.PDFHexString.of(H1(cd)));const d=A.w[i].w-A.w[i].real;if(Math.abs(d)>.5)arr.push(L.PDFNumber.of(+d.toFixed(2)))});show=L.PDFOperator.of('TJ',[pg.doc.context.obj(arr)])}
+pg.pushOperators(L.pushGraphicsState(),L.setFillingRgbColor(col.red,col.green,col.blue),L.beginText(),L.setFontAndSize(key,a.size),L.setTextMatrix(c,s,-s,c,X,Y),show,L.endText(),L.popGraphicsState());
+return A.tw;
 }
 async function fontFor(d,a,fc){
 const txt=(a.text||'').replace(/\n/g,' '),enc=f=>{try{f.encodeText(txt);return true}catch(e){return false}};
@@ -719,7 +735,7 @@ const im=await embImg(d,a,ic),p=mp(a.x,a.y+a.h);pg.drawImage(im,{x:p.x,y:p.y,wid
 rect(a.wx,a.wy,a.ww,a.wh,{color:rgbH(a.bg)});const U=a.ul;if(U)rect(U.x0-.6,U.y0-.6,U.x1-U.x0+1.2,U.y1-U.y0+1.2,{color:rgbH(a.bg)});if(!a.text)continue;
 const p=mp(a.x,a.y),moved=a.x!==a.ox||a.y!==a.oy;
 const F=a.fk&&ed.fonts[a.fk],codes=origCodes(F,a.text);let tw=null;
-if(codes&&F){const wd=F.wd||{};tw=codes.reduce((t,cd)=>t+((wd[cd]!=null?wd[cd]:F.dw)||600),0)/1000*a.size}
+if(codes&&F)tw=advOf(F,a,codes).tw;
 let f=null,okey=null;try{okey=tw!==null&&origKey(pg,F)}catch(e){console.warn(e)}if(tw===null||!okey){tw=null;f=await fontFor(d,a,fc);if(!f){ras.push(a);continue}tw=f.widthOfTextAtSize(a.text,a.size)}
 if(moved||tw>a.w0+.5)rect(a.x-.5,a.y-(a.oy-a.wy),tw+1,a.wh,{color:rgbH(a.bg)});
 if(U&&a.text.trim()){const lead=Math.max(0,a.ox-U.x0),trail=Math.max(0,U.x1-(a.ox+a.w0)),dy=a.y-a.oy;rect(a.x-lead,U.y0+dy,tw+lead+trail,U.y1-U.y0,{color:rgbH(U.c)})}
