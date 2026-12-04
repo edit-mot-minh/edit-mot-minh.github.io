@@ -799,14 +799,16 @@ return out;
 /* OCR for scanned pages: Tesseract (Vietnamese + English) runs in the browser; lines become editable runs */
 let tessP=null,ocrW=null,ocrProg=null;
 function loadTess(){return tessP||(tessP=new Promise((res,rej)=>{if(window.Tesseract)return res(window.Tesseract);const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=()=>window.Tesseract?res(window.Tesseract):rej(new Error('ocr-load'));s.onerror=()=>{tessP=null;rej(new Error('ocr-load'))};document.head.appendChild(s)}))}
-async function ocrWorker(){const TS=await loadTess();if(!ocrW)ocrW=TS.createWorker(['vie','eng'],1,{logger:m=>{if(ocrProg)ocrProg(m)}}).catch(e=>{ocrW=null;throw e});return ocrW}
+async function ocrWorker(){const TS=await loadTess();if(!ocrW)ocrW=TS.createWorker('vie',1,{logger:m=>{if(ocrProg)ocrProg(m)}}).then(async w=>{try{await w.setParameters({preserve_interword_spaces:'1'})}catch(_){}return w}).catch(e=>{ocrW=null;throw e});return ocrW}
 async function ocrRuns(cv,W){
 const w=await ocrWorker();let src=cv,s=cv.width/W;
 if(cv.width>2600){const k=2600/cv.width,c2=document.createElement('canvas');c2.width=2600;c2.height=Math.round(cv.height*k);c2.getContext('2d').drawImage(cv,0,0,c2.width,c2.height);src=c2;s=c2.width/W}
 const {data}=await w.recognize(src),lines=data.lines&&data.lines.length?data.lines:(data.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>p.lines||[])),out=[];
 const med=a=>{const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]||0};
 for(const L of lines){
-const ws=(L.words||[]).filter(x=>x.text&&x.text.trim()&&x.confidence>15);if(!ws.length)continue;
+const ws=(L.words||[]).filter(x=>x.text&&x.text.trim()&&x.confidence>15);
+if(ws.length>1){const f0=ws[0],bw=f0.bbox.x1-f0.bbox.x0,bh=f0.bbox.y1-f0.bbox.y0;if(/^[eo°•●○▪■◦*·«»\-–—>oO0]$/.test(f0.text.trim())&&ws[1].bbox.x0-f0.bbox.x1>bh*.5&&bw<bh*1.2)ws.shift()}
+if(!ws.length)continue;
 const hh=med(ws.map(x=>x.bbox.y1-x.bbox.y0));let g=[ws[0]];const groups=[g];
 for(let i=1;i<ws.length;i++){if(ws[i].bbox.x0-ws[i-1].bbox.x1>hh*1.8){g=[ws[i]];groups.push(g)}else g.push(ws[i])}
 for(const G of groups){
@@ -819,6 +821,20 @@ out.push({str,x:x0/s,yb:yb/s,w:(x1-x0)/s,size,fam:'serif',bold:false,italic:fals
 }
 return out;
 }
+/* make recognised lines look like the scan: bold where strokes are heavy, the real ink colour, and a size that fills the same width */
+function ocrStyle(runs,cv,sc){
+  const x=cv.getContext('2d'),mc=document.createElement('canvas').getContext('2d'),st=[];
+  for(const R of runs){const X=Math.max(0,Math.floor(R.x*sc)),Y=Math.max(0,Math.floor((R.yb-R.size*.72)*sc)),W=Math.max(1,Math.ceil(R.w*sc)),H=Math.max(1,Math.ceil(R.size*.72*sc));
+    let d;try{d=x.getImageData(X,Y,W,H).data}catch(_){st.push(null);continue}
+    const bg=[1,3,5].map(i=>parseInt(R.bg.slice(i,i+2),16));let n=0,r=0,g=0,b=0;
+    for(let i=0;i<d.length;i+=4){if(Math.abs(d[i]-bg[0])+Math.abs(d[i+1]-bg[1])+Math.abs(d[i+2]-bg[2])>200){n++;r+=d[i];g+=d[i+1];b+=d[i+2]}}
+    st.push({dens:n/(W*H),c:n?hex(r/n,g/n,b/n):null})}
+  const ds=st.filter(Boolean).map(s=>s.dens).sort((a,b)=>a-b),md=ds[Math.floor(ds.length/2)]||0;
+  runs.forEach((R,i)=>{const s=st[i];if(!s)return;if(s.c)R.ink=s.c;R.bold=md>0&&s.dens>md*1.32&&R.str.length>2;
+    mc.font=`${R.bold?'700 ':''}100px ${FAM.serif}`;const mw=mc.measureText(R.str).width/100;if(mw>0&&R.str.length>=4){const k=R.w/(mw*R.size);if(k>.7&&k<1.4)R.size*=k}});
+  const cnt={};runs.forEach(R=>{const k=Math.round(R.size*2)/2;cnt[k]=(cnt[k]||0)+1});const mode=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+  if(mode)runs.forEach(R=>{if(Math.abs(R.size-mode)/mode<.09)R.size=mode});
+}
 let ocrBusy=false;
 async function runOCR(){
 if(!ed||ocrBusy)return;ocrBusy=true;const f=ed.file,todo=ed.runs.map((r,i)=>!r.length?i:-1).filter(i=>i>=0);let done=0;
@@ -828,7 +844,7 @@ ocrProg=m=>{if(m&&m.status==='recognizing text')P(done+m.progress,todo.length,'�
 for(const pi of todo){
 if(!ed||ed.file!==f)return;const cv=$('#pc'+pi);if(!cv)continue;
 const runs=await ocrRuns(cv,ed.sizes[pi][0]);if(!ed||ed.file!==f)return;
-finishRuns(runs,cv,ed.sc[pi]||cv.width/ed.sizes[pi][0]);ed.runs[pi]=runs;done++;drawLayer(pi);
+const scp=ed.sc[pi]||cv.width/ed.sizes[pi][0];finishRuns(runs,cv,scp);ocrStyle(runs,cv,scp);ed.runs[pi]=runs;done++;drawLayer(pi);
 }
 ed.ocrDone=true;renderTools();P(1,1,'');setTimeout(()=>{$('#prog').style.width='0'},800);
 const n=todo.reduce((t,pi)=>t+ed.runs[pi].length,0);say(Tf('Đã nhận diện {0} dòng chữ. Rê chuột lên trang rồi bấm vào dòng muốn sửa.',n));toast(Tf('Đã nhận diện {0} dòng chữ',n));
