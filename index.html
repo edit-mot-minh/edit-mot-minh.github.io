@@ -85,7 +85,7 @@ button,input,select{font:inherit;color:inherit}
   <header class="topbar">
     <button class="tb mob" id="sideBtn" type="button" aria-label="Công cụ"><i data-lucide="panel-left" class="ico"></i></button>
     <span class="pill" id="pill"><i></i><span id="docPill">Không gian làm việc trống</span></span>
-    <div class="search"><i data-lucide="search" class="ico"></i><input id="q" type="search" placeholder="Tìm kiếm công cụ PDF..." aria-label="Tìm kiếm công cụ PDF..."><kbd id="kbtn">Ctrl+K</kbd></div>
+    <div class="search"><i data-lucide="search" class="ico"></i><input id="q" type="search" name="epa-tool-search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Tìm kiếm công cụ PDF..." aria-label="Tìm kiếm công cụ PDF..."><kbd id="kbtn">Ctrl+K</kbd></div>
     <label class="lang"><select id="lang" aria-label="Ngôn ngữ"></select></label>
     <button class="tb" id="libBtn" type="button" title="Thư viện PDF" aria-label="Thư viện PDF"><i data-lucide="library" class="ico"></i></button>
     <button class="tb" id="fsBtn" type="button" title="Toàn màn hình" aria-label="Toàn màn hình"><i data-lucide="maximize" class="ico"></i></button>
@@ -1645,6 +1645,7 @@ function fitBar(){
   for(const c of L){if(!over())break;bar.classList.add(c)}
 }
 (()=>{let lw=0;try{new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w!==lw){lw=w;fitBar()}}).observe($('#whead'))}catch(_){addEventListener('resize',fitBar)}})();
+document.addEventListener('focusin',e=>{const i=e.target;if(i&&i.tagName==='INPUT'&&!i.hasAttribute('autocomplete')&&!/^(file|checkbox|radio|range|color)$/.test(i.type))i.setAttribute('autocomplete','off')},true);
 /* page-level clicks */
 function orgG(g){if(!org)return;if(g==='splitall'){org.splitAll=true;$('#run').click();return}if(g==='rot')org.pages.forEach(p=>p.rot=(p.rot+90)%360);else if(g==='rev')org.pages.reverse();else if(g==='blank')org.pages.push({i:-1,blank:true,rot:0,del:false});else{org.pages=org.pages.filter(p=>!p.blank);org.pages.sort((a,c)=>a.i-c.i);org.pages.forEach(p=>{p.rot=0;p.del=false})}drawOrg()}
 $('#flist').addEventListener('click',e=>{
