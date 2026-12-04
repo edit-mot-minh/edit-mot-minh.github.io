@@ -1538,7 +1538,8 @@ const dz=$('#drop');
 ['dragenter','dragover'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('hov')}));
 ['dragleave','drop'].forEach(n=>dz.addEventListener(n,()=>dz.classList.remove('hov')));
 dz.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();$('#dragOv').hidden=true;dragN=0;if(e.dataTransfer.files.length)setFiles(e.dataTransfer.files)});
-let dragN=0;const hasFiles=e=>e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
+let dragN=0,inDrag=false;document.addEventListener('dragstart',()=>{inDrag=true},true);document.addEventListener('dragend',()=>{inDrag=false;dragN=0;$('#dragOv').hidden=true},true);document.addEventListener('drop',()=>{setTimeout(()=>{inDrag=false},0)},true);
+const hasFiles=e=>!inDrag&&e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
 $('#main').addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();dragN++;$('#dragOv').hidden=false});
 $('#main').addEventListener('dragover',e=>{if(hasFiles(e))e.preventDefault()});
 $('#main').addEventListener('dragleave',e=>{if(!hasFiles(e))return;dragN=Math.max(0,dragN-1);if(!dragN)$('#dragOv').hidden=true});
@@ -1759,6 +1760,7 @@ if(!window.PDFLib||!PJ)say('Không tải được thư viện xử lý PDF. Hãy
 </script>
 <a id="tabBtn" href="#" target="_blank" rel="noopener" title="Mở ở tab mới để có đủ chức năng, kể cả lưu file" hidden style="position:fixed;right:14px;bottom:14px;z-index:9999;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:#4f46e5;color:#fff;font:600 14px 'Be Vietnam Pro',system-ui,sans-serif;text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.25)">⤢ <span>Mở toàn màn hình</span></a>
 <script>(function(){var f=false;try{f=window.self!==window.top}catch(e){f=true}if(!f)return;var b=document.getElementById('tabBtn');b.href=location.href.split('#')[0];b.hidden=false;b.style.display='flex'})();</script>
+
 
 
 
