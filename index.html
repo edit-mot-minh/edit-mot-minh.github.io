@@ -355,6 +355,15 @@ button,input,select{font:inherit;color:inherit}
 .pw{width:var(--pw,100%);max-width:none!important;flex:none}
 .zoom span{cursor:pointer;user-select:none}
 .wcol:has(.ed){max-width:none}
+.wbar{flex-wrap:nowrap}
+.wtools{flex-wrap:nowrap}
+.wbar .wr{flex:none}
+.wbar.c1 .wtools{gap:4px}.wbar.c1 .tbm{padding:0 8px;gap:5px;font-size:12.5px}.wbar.c1 .tbadge{padding:7px 9px}
+.wbar.c2 .tbm:is([data-ea=undo],[data-ea=more],[data-mode=img],[data-ws=change]):not(.on)>span{display:none}.wbar.c2 .tbm:is([data-ea=undo],[data-ea=more],[data-mode=img],[data-ws=change]):not(.on){padding:0 9px}.wbar.c2 .wheel .chev{display:none}
+.wbar.c3 .tbm:not(.on)>span{display:none}.wbar.c3 .tbm:not(.on){padding:0 9px}.wbar.c3 .tbadge{display:none}
+.wtools>*{flex:none}
+.wbar.c4 .tbm>span,.wbar.c4 #dlTxt{display:none}.wbar.c4 .tbm{padding:0 9px}.wbar.c4 .tbadge{display:none}
+.wbar.c5,.wbar.c5 .wtools{flex-wrap:wrap}
 .tbm:disabled{opacity:.38;cursor:not-allowed;pointer-events:none}
 .ldov{position:absolute;inset:0;z-index:40;display:grid;place-items:center;background:rgba(10,10,12,.35);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .08s}
 .ldov.on{opacity:1;pointer-events:auto}
@@ -899,7 +908,7 @@ function renderTools(){
   if(!red&&m==='pen')h+=`<label class="ctx">Độ dày nét<input type="number" id="e-lw" min="0.5" max="30" step="0.5" value="${ed.lw}"></label><button type="button" class="tbm danger" data-ea="clearpen">${ic('x')}<span>Xóa nét vẽ</span></button>`;
   if(!red&&m==='text')h+=`<label class="ctx">Cỡ chữ (pt)<input type="number" id="e-size" min="5" max="150" value="${ed.size}"></label>`;
   h+=`<span class="more"><button type="button" class="tbm${!red&&['select','wo','box'].includes(m)?' on m-'+m:''}" data-ea="more" title="Thêm công cụ">${ic('dots')}<span>${!red&&m==='wo'?'Xoá trắng':!red&&m==='box'?'Khung':!red&&m==='select'?'Chọn / di chuyển':'Khác'}</span></button><div class="mpop" id="mpop" hidden>${red?'':`<button type="button" data-mode="select">${ic('move')}Chọn / di chuyển</button><button type="button" data-mode="wo">${ic('wo')}Xoá trắng</button><button type="button" data-mode="box">${ic('box')}Khung</button>`}<button type="button" data-ea="del">${ic('trash')}Xoá mục chọn</button></div></span><input type="file" id="e-img" accept="image/*" hidden>`;
-  $('#wtools').innerHTML=h;$('#wl').hidden=true;updStatus();updUndo();
+  $('#wtools').innerHTML=h;$('#wl').hidden=true;updStatus();updUndo();fitBar();
 }
 function drawWheel(){
   const c=$('#wcv');if(!c)return;const x=c.getContext('2d'),W=c.width,R=W/2-2,im=x.createImageData(W,W),d=im.data;
@@ -1577,6 +1586,7 @@ function layoutWS(after){
     $('#wtools').innerHTML=`<span class="tbadge" style="--tone:${TONE[cur.id]}" title="${esc(T(cur.desc))}">${esc(T(cur.name))}</span><div class="wopts" id="wopts"></div><span id="wextra" class="wextra"></span><button type="button" class="tbm" data-ws="change" title="${esc(T('Mở file PDF khác'))}">${ic('folder')}<span>${esc(T('Đổi file'))}</span></button>`;
     $('#wopts').appendChild(o);segify(o);
   }
+  requestAnimationFrame(fitBar);
   if(cur.id==='organize'){wsOrg();pvStatus();return}
   if(!pv||pv.file!==files[0]||!$('#pv'))drawPV(files[0]);
   else if(after&&!$('#flist').contains($('#pv')))$('#flist').appendChild($('#pv'));
@@ -1626,6 +1636,15 @@ $('#wtools').addEventListener('click',e=>{
 });
 let ldT=null;function flash(ms){const o=$('#ldOv');if(!o)return;o.classList.add('on');clearTimeout(ldT);ldT=setTimeout(()=>o.classList.remove('on'),ms||200)}
 document.addEventListener('click',e=>{const b=e.target.closest('#nav .tc,#wgrid .wc,#wtools button,#libList .li,#flist .otools button,#flist .pb button,#dlBtn,#run,.cmdi');if(!b||b.disabled)return;if(b.closest('.cw')||b.dataset.hc||b.id==='wheelBtn'||b.dataset.ea==='undo')return;flash(200)},true);
+/* keep the top bar on one row: tighten, then drop labels, before wrapping */
+function fitBar(){
+  const bar=$('#wbar'),t=$('#wtools');if(!bar||!t)return;
+  const L=['c1','c2','c3','c4','c5'];bar.classList.remove(...L);
+  t.querySelectorAll('.tbm').forEach(b=>{const s=b.querySelector('span');if(s&&!b.title)b.title=s.textContent.trim()});
+  const over=()=>t.scrollWidth>t.clientWidth+1||bar.scrollWidth>bar.clientWidth+1;
+  for(const c of L){if(!over())break;bar.classList.add(c)}
+}
+(()=>{let lw=0;try{new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w!==lw){lw=w;fitBar()}}).observe($('#whead'))}catch(_){addEventListener('resize',fitBar)}})();
 /* page-level clicks */
 function orgG(g){if(!org)return;if(g==='splitall'){org.splitAll=true;$('#run').click();return}if(g==='rot')org.pages.forEach(p=>p.rot=(p.rot+90)%360);else if(g==='rev')org.pages.reverse();else if(g==='blank')org.pages.push({i:-1,blank:true,rot:0,del:false});else{org.pages=org.pages.filter(p=>!p.blank);org.pages.sort((a,c)=>a.i-c.i);org.pages.forEach(p=>{p.rot=0;p.del=false})}drawOrg()}
 $('#flist').addEventListener('click',e=>{
