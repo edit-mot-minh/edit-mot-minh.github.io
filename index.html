@@ -1705,8 +1705,8 @@ function fitBar(){
 const bar=$('#wbar'),t=$('#wtools');if(!bar||!t)return;
 const L=['c1','c2','c3','c4','c5'];bar.classList.remove(...L);
 t.querySelectorAll('.tbm').forEach(b=>{const s=b.querySelector('span');if(s&&!b.title)b.title=s.textContent.trim()});
-const over=()=>t.scrollWidth>t.clientWidth+1||bar.scrollWidth>bar.clientWidth+1||t.offsetHeight>52;
-for(const c of L){if(!over())break;bar.classList.add(c)}
+const wide=()=>t.scrollWidth>t.clientWidth+1||bar.scrollWidth>bar.clientWidth+1,over=()=>wide()||t.offsetHeight>52;
+for(const c of L){if(!over()||(c==='c5'&&!wide()))break;bar.classList.add(c)}
 }
 (()=>{let lw=0;try{new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w!==lw){lw=w;fitBar()}}).observe($('#whead'))}catch(_){addEventListener('resize',fitBar)}})();
 document.addEventListener('focusin',e=>{const i=e.target;if(i&&i.tagName==='INPUT'&&!i.hasAttribute('autocomplete')&&!/^(file|checkbox|radio|range|color)$/.test(i.type))i.setAttribute('autocomplete','off')},true);
@@ -1779,6 +1779,7 @@ if(!window.PDFLib||!PJ)say('Không tải được thư viện xử lý PDF. Hãy
 }</script>
 <a id="tabBtn" href="#" target="_blank" rel="noopener" title="Mở ở tab mới để có đủ chức năng, kể cả lưu file" hidden style="position:fixed;right:14px;bottom:14px;z-index:9999;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:#4f46e5;color:#fff;font:600 14px 'Be Vietnam Pro',system-ui,sans-serif;text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.25)">⤢ <span>Mở toàn màn hình</span></a>
 <script>(function(){var f=false;try{f=window.self!==window.top}catch(e){f=true}if(!f)return;var b=document.getElementById('tabBtn');b.href=location.href.split('#')[0];b.hidden=false;b.style.display='flex'})();</script>
+
 
 
 
