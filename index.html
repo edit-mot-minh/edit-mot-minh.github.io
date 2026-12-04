@@ -560,7 +560,7 @@ for(let i=1;i<ws.length;i++){if(ws[i].bbox.x0-ws[i-1].bbox.x1>hh*1.8){g=[ws[i]];
 for(const G of groups){
 const x0=Math.min(...G.map(x=>x.bbox.x0)),x1=Math.max(...G.map(x=>x.bbox.x1)),bl=L.baseline;
 let yb;if(bl&&bl.has_baseline!==false&&bl.x1>bl.x0){const xm=(x0+x1)/2;yb=bl.y0+(bl.y1-bl.y0)*(xm-bl.x0)/(bl.x1-bl.x0)}else yb=med(G.map(x=>x.bbox.y1));
-const top=med(G.map(x=>x.bbox.y0)),size=Math.max(4,(yb-top)/.78/s);
+const top=med(G.map(x=>x.bbox.y0)),size=Math.max(4,(yb-top)/.7/s);
 const str=G.map(x=>x.text).join(' ').replace(/\s+/g,' ').trim();if(!str)continue;
 out.push({str,x:x0/s,yb:yb/s,w:(x1-x0)/s,size,fam:'serif',bold:false,italic:false,fk:null,ocr:true});
 }
