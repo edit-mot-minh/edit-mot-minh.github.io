@@ -773,6 +773,9 @@ const x=Math.max(0,Math.min(...xs)),y=Math.max(0,Math.min(...ys)),w=Math.min(v.w
 if(w>6&&h>6&&w*h<v.width*v.height*.85&&!out.some(b=>Math.abs(b.x-x)<1&&Math.abs(b.y-y)<1&&Math.abs(b.w-w)<1))out.push({x,y,w,h})}}
 return out}
 function fixOf(R,ri){return{id:ed.nid++,t:'fix',r:ri,fk:R.fk,text:R.str,orig:R.str,x:R.x,y:R.yb,ox:R.x,oy:R.yb,w0:R.w,size:R.size,fam:R.fam,bold:R.bold,italic:R.italic,bold0:R.bold,italic0:R.italic,color:R.ink,bg:R.bg,wx:R.box.x,wy:R.box.y,ww:R.box.w,wh:R.box.h,ul:R.ul||null}}
+function fixPart(Rn,ri,c0,c1,cx,ch){const a=fixOf(Rn,ri),x0=Rn.x+cx[c0],x1=Rn.x+cx[c1],t=ch.slice(c0,c1).join('');
+Object.assign(a,{text:t,orig:t,x:x0,ox:x0,w0:x1-x0,wx:x0-.3,ww:x1-x0+.6,part:1});
+if(a.ul){const U=a.ul;a.ul=U.x1>x0&&U.x0<x1?Object.assign({},U,{x0:Math.max(U.x0,x0),x1:Math.min(U.x1,x1)}):null}return a}
 function openImMenu(pi,i){const q=ed.imMenu;ed.imMenu={pi,i};if(q&&q.pi!==pi)drawLayer(q.pi);drawLayer(pi);say(T('Đây là hình ảnh (logo, hình vẽ), không phải chữ nên không sửa chữ trực tiếp được. Chọn: di chuyển / đổi cỡ, thay ảnh khác hoặc xoá ảnh.'))}
 async function cropIm(pi,i,B){const cv=$('#pc'+pi);if(!cv)return null;const sc=ed.sc[pi]||cv.width/ed.sizes[pi][0],c=document.createElement('canvas');c.width=Math.max(1,Math.round(B.w*sc));c.height=Math.max(1,Math.round(B.h*sc));c.getContext('2d').drawImage(cv,B.x*sc,B.y*sc,B.w*sc,B.h*sc,0,0,c.width,c.height);
 const src=c.toDataURL('image/png'),im=new Image();im.src=src;try{await im.decode()}catch(e){return null}const key='i'+(ed.nid++);ed.imgs[key]={src,el:im};
@@ -783,7 +786,10 @@ const L=document.querySelector(`.layer[data-p="${pi}"]`);if(!L)return;const[W,H]
 const inR=(x,y,w,h)=>{const cx=x+w/2,cy=y+h/2;return cx>=R.x0&&cx<=R.x1&&cy>=R.y0&&cy<=R.y1};const ids=new Set();
 L.querySelectorAll('[data-id]').forEach(el=>{const r=el.getBoundingClientRect();if(!r.width&&!r.height)return;if(inR((r.left-lr.left)/lr.width*W,(r.top-lr.top)/lr.height*H,r.width/lr.width*W,r.height/lr.height*H))ids.add(+el.dataset.id)});
 snap();const usedR=new Set(ed.items[pi].filter(a=>a.t==='fix').map(a=>a.r));
-(ed.runs[pi]||[]).forEach((Rn,ri)=>{if(usedR.has(ri)||!Rn.str||!Rn.str.trim())return;const b=Rn.box;if(!inR(b.x,b.y,b.w,b.h))return;const a=fixOf(Rn,ri);ed.items[pi].push(a);ids.add(a.id)});
+(ed.runs[pi]||[]).forEach((Rn,ri)=>{if(usedR.has(ri)||!Rn.str||!Rn.str.trim())return;const b=Rn.box,cy=b.y+b.h/2;if(cy<R.y0||cy>R.y1||b.x>R.x1||b.x+b.w<R.x0)return;
+const cx=charXs(Rn),ch=[...Rn.str];let c0=-1,c1=-1;ch.forEach((_,k)=>{const m=Rn.x+(cx[k]+cx[k+1])/2;if(m>=R.x0&&m<=R.x1){if(c0<0)c0=k;c1=k+1}});if(c0<0)return;
+while(c0<c1&&/\s/.test(ch[c0]))c0++;while(c1>c0&&/\s/.test(ch[c1-1]))c1--;if(c1<=c0)return;
+const a=c0===0&&c1===ch.length?fixOf(Rn,ri):fixPart(Rn,ri,c0,c1,cx,ch);ed.items[pi].push(a);ids.add(a.id)});
 const usedI=new Set(ed.items[pi].filter(a=>a.im!=null).map(a=>a.im));
 for(const [i,B] of (ed.ims[pi]||[]).entries()){if(usedI.has(i)||!inR(B.x,B.y,B.w,B.h))continue;const id=await cropIm(pi,i,B);if(id!=null)ids.add(id)}
 if(!ed)return;if(!ids.size){ed.hist.pop();updUndo();say(T('Không có mục nào trong vùng vừa chọn.'));return}
@@ -1209,11 +1215,7 @@ const pi=+L.dataset.p,p=toPt(e,L,pi),run=e.target.closest('.run');
 {const ia=e.target.closest('[data-imact]');if(ia){e.preventDefault();e.stopPropagation();imAct(pi,ia.dataset.imact);return}
 const ir=e.target.closest('.irun');if(ir&&ed.mode==='fix'&&!run){e.preventDefault();op={k:'irq',pi,L,p0:p,i:+ir.dataset.im,a:null};try{L.setPointerCapture(e.pointerId)}catch(_){}return}
 if(ed.imMenu){const q=ed.imMenu.pi;ed.imMenu=null;drawLayer(q)}}
-if(run&&ed.mode==='fix'){
-e.preventDefault();const ri=+run.dataset.r,R=ed.runs[pi][ri];if(!R)return;snap();
-const a=fixOf(R,ri);
-ed.items[pi].push(a);ed.sel=a.id;drawAll();setTimeout(()=>editText(a.id,true),0);return;
-}
+if(run&&ed.mode==='fix'){e.preventDefault();op={k:'rq',pi,L,p0:p,ri:+run.dataset.r,a:null};try{L.setPointerCapture(e.pointerId)}catch(_){}return}
 if(run&&ed.mode==='hl'){e.preventDefault();const ri=+run.dataset.r;if(!ed.runs[pi][ri])return;snap();const a0={r:ri,c:charAt(pi,ri,p.x)};op={k:'hls',pi,L,a0,a1:a0,ids:[],moved:false};try{L.setPointerCapture(e.pointerId)}catch(_){}return}
 if(run&&ed.mode==='rdl'){e.preventDefault();const R=ed.runs[pi][+run.dataset.r];if(!R)return;snap();ed.items[pi].push({id:ed.nid++,t:'rect',k:'rd',x:R.box.x-1,y:R.box.y-1,w:R.box.w+2,h:R.box.h+2,color:'#000000',lw:0});drawLayer(pi);return}
 if(e.target.classList.contains('h')&&ed.sel!=null){const f=findItem(ed.sel);if(!f)return;snap();op={k:'rs',a:f[2],p0:p,w0:f[2].w,h0:f[2].h}}
@@ -1235,7 +1237,7 @@ op.pi=pi;op.L=L;e.preventDefault();try{L.setPointerCapture(e.pointerId)}catch(_)
 });
 $('#flist').addEventListener('pointermove',e=>{
 if(op&&ed&&op.k==='hls'){const h=hitRun(op.pi,toPt(e,op.L,op.pi));if(h&&(h.r!==op.a1.r||h.c!==op.a1.c)){op.a1=h;op.moved=true;hlApply(op)}return}
-if(op&&ed&&(op.k==='irq'||op.k==='mq')){const p=toPt(e,op.L,op.pi);if(op.k==='irq'){if(Math.hypot(p.x-op.p0.x,p.y-op.p0.y)<4)return;op.k='mq'}op.p1=p;mqDraw(op);return}
+if(op&&ed&&(op.k==='irq'||op.k==='rq'||op.k==='mq')){const p=toPt(e,op.L,op.pi);if(op.k!=='mq'){if(Math.hypot(p.x-op.p0.x,p.y-op.p0.y)<4)return;op.k='mq'}op.p1=p;mqDraw(op);return}
 if(!op||!ed)return;const p=toPt(e,op.L,op.pi),a=op.a,dx=p.x-op.p0.x,dy=p.y-op.p0.y;
 if(op.k==='mv'){if(Math.abs(dx)+Math.abs(dy)>.5)op.moved=true;for(const m of op.mem){if(m.pts0)m.b.pts=m.pts0.map(q=>[q[0]+dx,q[1]+dy]);else{m.b.x=m.x0+dx;m.b.y=m.y0+dy}}}
 if(op.k==='mv'&&op.fx)queuePage(op.pi);
@@ -1247,6 +1249,7 @@ drawLayer(op.pi);
 const endOp=()=>{
 if(!op||!ed)return;const o=op,a=o.a;op=null;
 if(o.k==='irq'){openImMenu(o.pi,o.i);return}
+if(o.k==='rq'){const R=ed.runs[o.pi][o.ri];if(!R)return;snap();const a=fixOf(R,o.ri);ed.items[o.pi].push(a);ed.sel=a.id;drawAll();setTimeout(()=>editText(a.id,true),0);return}
 if(o.k==='mq'){const m=o.L.querySelector('.mq');if(m)m.remove();if(o.p1&&(Math.abs(o.p1.x-o.p0.x)>=4||Math.abs(o.p1.y-o.p0.y)>=4))mqGroup(o.pi,{x0:Math.min(o.p0.x,o.p1.x),y0:Math.min(o.p0.y,o.p1.y),x1:Math.max(o.p0.x,o.p1.x),y1:Math.max(o.p0.y,o.p1.y)});return}
 if(o.k==='hls'){if(!o.moved){wordSel(o);hlApply(o)}if(!o.ids.length)ed.hist.pop();return}
 if(o.k==='rc'&&(a.w<3||a.h<3)){const f=findItem(a.id);if(f)ed.items[f[0]].splice(f[1],1);ed.hist.pop();drawLayer(o.pi)}
