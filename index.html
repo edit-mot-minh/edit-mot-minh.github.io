@@ -773,8 +773,13 @@ const x=Math.max(0,Math.min(...xs)),y=Math.max(0,Math.min(...ys)),w=Math.min(v.w
 if(w>6&&h>6&&w*h<v.width*v.height*.85&&!out.some(b=>Math.abs(b.x-x)<1&&Math.abs(b.y-y)<1&&Math.abs(b.w-w)<1))out.push({x,y,w,h})}}
 return out}
 function fixOf(R,ri){return{id:ed.nid++,t:'fix',r:ri,fk:R.fk,text:R.str,orig:R.str,x:R.x,y:R.yb,ox:R.x,oy:R.yb,w0:R.w,size:R.size,fam:R.fam,bold:R.bold,italic:R.italic,bold0:R.bold,italic0:R.italic,color:R.ink,bg:R.bg,wx:R.box.x,wy:R.box.y,ww:R.box.w,wh:R.box.h,ul:R.ul||null}}
-function runFree(pi,ri){const n=[...ed.runs[pi][ri].str].length,f=new Array(n).fill(true);for(const a of ed.items[pi])if(a.t==='fix'&&a.r===ri){if(a.part)for(let k=a.c0;k<a.c1;k++)f[k]=false;else f.fill(false)}return f}
+function runFree(pi,ri){const n=[...ed.runs[pi][ri].str].length,f=new Array(n).fill(true);for(const a of ed.items[pi])if(a.t==='fix'&&a.rs){for(const s of a.rs)if(s.ri===ri)for(let k=s.c0;k<s.c1;k++)f[k]=false}else if(a.t==='fix'&&a.r===ri){if(a.part)for(let k=a.c0;k<a.c1;k++)f[k]=false;else f.fill(false)}return f}
 function segItem(pi,ri,c0,c1){const Rn=ed.runs[pi][ri],ch=[...Rn.str];while(c0<c1&&/\s/.test(ch[c0]))c0++;while(c1>c0&&/\s/.test(ch[c1-1]))c1--;if(c1<=c0)return null;return c0===0&&c1===ch.length?fixOf(Rn,ri):fixPart(Rn,ri,c0,c1,charXs(Rn),ch)}
+function mergeSegs(l){const f=l[0],a=fixOf(f.Rn,f.ri);let t='';
+l.forEach((s,i)=>{if(i){const p=l[i-1],n=[...s.Rn.str].length,sw=s.Rn.fam==='mono'?s.Rn.w/Math.max(1,n):s.Rn.size*.28;t+=' '.repeat(Math.max(1,Math.round((s.x0-p.x1)/sw)))}t+=[...s.Rn.str].slice(s.c0,s.c1).join('')});
+const x0=f.x0,x1=l[l.length-1].x1,y0=Math.min(...l.map(s=>s.Rn.box.y)),y1=Math.max(...l.map(s=>s.Rn.box.y+s.Rn.box.h));
+Object.assign(a,{text:t,orig:t,x:x0,ox:x0,w0:x1-x0,wx:x0-.3,ww:x1-x0+.6,wy:y0,wh:y1-y0,part:1,c0:f.c0,c1:f.c1,rs:l.map(s=>({ri:s.ri,c0:s.c0,c1:s.c1}))});
+const us=l.map(s=>s.Rn.ul).filter(Boolean);a.ul=us.length?Object.assign({},us[0],{x0:Math.max(Math.min(...us.map(u=>u.x0)),x0),x1:Math.min(Math.max(...us.map(u=>u.x1)),x1)}):null;return a}
 function fixPart(Rn,ri,c0,c1,cx,ch){const a=fixOf(Rn,ri),x0=Rn.x+cx[c0],x1=Rn.x+cx[c1],t=ch.slice(c0,c1).join('');
 Object.assign(a,{text:t,orig:t,x:x0,ox:x0,w0:x1-x0,wx:x0-.3,ww:x1-x0+.6,part:1,c0,c1});
 if(a.ul){const U=a.ul;a.ul=U.x1>x0&&U.x0<x1?Object.assign({},U,{x0:Math.max(U.x0,x0),x1:Math.min(U.x1,x1)}):null}return a}
@@ -787,11 +792,14 @@ async function mqGroup(pi,R){
 const L=document.querySelector(`.layer[data-p="${pi}"]`);if(!L)return;const[W,H]=ed.sizes[pi],lr=L.getBoundingClientRect();
 const inR=(x,y,w,h)=>{const cx=x+w/2,cy=y+h/2;return cx>=R.x0&&cx<=R.x1&&cy>=R.y0&&cy<=R.y1};const ids=new Set();
 L.querySelectorAll('[data-id]').forEach(el=>{const r=el.getBoundingClientRect();if(!r.width&&!r.height)return;if(inR((r.left-lr.left)/lr.width*W,(r.top-lr.top)/lr.height*H,r.width/lr.width*W,r.height/lr.height*H))ids.add(+el.dataset.id)});
-snap();
+snap();const segs=[];
 (ed.runs[pi]||[]).forEach((Rn,ri)=>{if(!Rn.str||!Rn.str.trim())return;const b=Rn.box,cy=b.y+b.h/2;if(cy<R.y0||cy>R.y1||b.x>R.x1||b.x+b.w<R.x0)return;
 const cx=charXs(Rn),ch=[...Rn.str],fr=runFree(pi,ri);let c0=-1;
 for(let k=0;k<=ch.length;k++){const m=k<ch.length?Rn.x+(cx[k]+cx[k+1])/2:-1e9,ok=k<ch.length&&fr[k]&&m>=R.x0&&m<=R.x1;
-if(ok&&c0<0)c0=k;else if(!ok&&c0>=0){const a=segItem(pi,ri,c0,k);if(a){ed.items[pi].push(a);ids.add(a.id)}c0=-1}}});
+if(ok&&c0<0)c0=k;else if(!ok&&c0>=0){let s0=c0,s1=k;while(s0<s1&&/\s/.test(ch[s0]))s0++;while(s1>s0&&/\s/.test(ch[s1-1]))s1--;if(s1>s0)segs.push({ri,c0:s0,c1:s1,Rn,x0:Rn.x+cx[s0],x1:Rn.x+cx[s1]});c0=-1}}});
+segs.sort((a,b)=>a.Rn.yb-b.Rn.yb||a.x0-b.x0);const lines=[];
+for(const s of segs){const l=lines.find(l=>{const p=l[l.length-1];return Math.abs(p.Rn.yb-s.Rn.yb)<p.Rn.size*.35&&p.Rn.fk===s.Rn.fk&&Math.abs(p.Rn.size-s.Rn.size)<p.Rn.size*.15&&!!p.Rn.bold===!!s.Rn.bold&&!!p.Rn.italic===!!s.Rn.italic&&s.x0>=p.x1-1&&s.x0-p.x1<p.Rn.size*2.2});if(l)l.push(s);else lines.push([s])}
+for(const l of lines){const a=l.length===1?segItem(pi,l[0].ri,l[0].c0,l[0].c1):mergeSegs(l);if(a){ed.items[pi].push(a);ids.add(a.id)}}
 const usedI=new Set(ed.items[pi].filter(a=>a.im!=null).map(a=>a.im));
 for(const [i,B] of (ed.ims[pi]||[]).entries()){if(usedI.has(i)||!inR(B.x,B.y,B.w,B.h))continue;const id=await cropIm(pi,i,B);if(id!=null)ids.add(id)}
 if(!ed)return;if(!ids.size){ed.hist.pop();updUndo();say(T('Không có mục nào trong vùng vừa chọn.'));return}
@@ -984,7 +992,7 @@ const pathD=pts=>'M'+pts.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join('L')+(
 function drawLayer(pi){
 const L=document.querySelector(`.layer[data-p="${pi}"]`);if(!L||!ed)return;const [W,H]=ed.sizes[pi];
 let rh='';
-if((ed.mode==='fix'||ed.mode==='rdl'||ed.mode==='hl')&&ed.runs[pi]){const used=new Set(ed.mode==='fix'?[...new Set(ed.items[pi].filter(a=>a.t==='fix').map(a=>a.r))].filter(r=>ed.runs[pi][r]&&!runFree(pi,r).some(Boolean)):[]);rh=ed.runs[pi].map((R,i)=>used.has(i)?'':`<div class="run" data-r="${i}" title="${ed.mode==='rdl'?'Bấm để che':ed.mode==='hl'?'Bấm để bôi màu':'Bấm để sửa'}" style="left:${R.box.x/W*100}%;top:${R.box.y/H*100}%;width:${R.box.w/W*100}%;height:${R.box.h/H*100}%"></div>`).join('')}
+if((ed.mode==='fix'||ed.mode==='rdl'||ed.mode==='hl')&&ed.runs[pi]){const used=new Set(ed.mode==='fix'?[...new Set(ed.items[pi].filter(a=>a.t==='fix').flatMap(a=>a.rs?a.rs.map(s=>s.ri):[a.r]))].filter(r=>ed.runs[pi][r]&&!runFree(pi,r).some(Boolean)):[]);rh=ed.runs[pi].map((R,i)=>used.has(i)?'':`<div class="run" data-r="${i}" title="${ed.mode==='rdl'?'Bấm để che':ed.mode==='hl'?'Bấm để bôi màu':'Bấm để sửa'}" style="left:${R.box.x/W*100}%;top:${R.box.y/H*100}%;width:${R.box.w/W*100}%;height:${R.box.h/H*100}%"></div>`).join('')}
 let ih='';if(ed.mode==='fix'&&ed.ims&&ed.ims[pi]&&ed.ims[pi].length){const uI=new Set(ed.items[pi].filter(a=>a.im!=null).map(a=>a.im));
 ih=ed.ims[pi].map((B,i)=>uI.has(i)?'':`<div class="irun" data-im="${i}" title="${esc(T('Hình ảnh — bấm để sửa'))}" style="left:${B.x/W*100}%;top:${B.y/H*100}%;width:${B.w/W*100}%;height:${B.h/H*100}%"></div>`).join('');
 const M=ed.imMenu,B=M&&M.pi===pi&&!uI.has(M.i)&&ed.ims[pi][M.i];if(B)ih+=`<div class="immenu" style="left:${B.x/W*100}%;top:calc(${(B.y+B.h)/H*100}% + 6px)"><button type="button" data-imact="move">${ic('move')}${esc(T('Di chuyển / đổi cỡ'))}</button><button type="button" data-imact="rep">${ic('img')}${esc(T('Thay ảnh khác'))}</button><button type="button" data-imact="del">${ic('trash')}${esc(T('Xoá ảnh'))}</button></div>`}
