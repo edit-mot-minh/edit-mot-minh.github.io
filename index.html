@@ -1539,9 +1539,11 @@ const LIB=[];let libCur=null;
 const KEEP=2*864e5;let dbP=null,libLoaded=false,libSyncT=null;
 function idb(){return dbP||(dbP=new Promise((res,rej)=>{const r=indexedDB.open('epa-lib',1);r.onupgradeneeded=()=>r.result.createObjectStore('f',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))}
 async function idbDo(mode,fn){const db=await idb();return new Promise((res,rej)=>{const tx=db.transaction('f',mode),out=fn(tx.objectStore('f'));tx.oncomplete=()=>res(out&&out.result);tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)})}
-function libSync(){if(!libLoaded)return;clearTimeout(libSyncT);libSyncT=setTimeout(async()=>{try{const ids=new Set(LIB.map(x=>x.id)),keys=await idbDo('readonly',st=>st.getAllKeys());
+function libSync(now){if(!libLoaded)return;clearTimeout(libSyncT);libSyncT=setTimeout(async()=>{libSyncT=null;try{const ids=new Set(LIB.map(x=>x.id)),keys=await idbDo('readonly',st=>st.getAllKeys());
 await idbDo('readwrite',st=>{(keys||[]).forEach(k=>{if(!ids.has(k))st.delete(k)});LIB.forEach(x=>{if(x._sf!==x.file||x._st!==x.time){st.put({id:x.id,name:x.file.name,type:x.file.type,blob:x.file,status:x.status,tone:x.tone,time:x.time});x._sf=x.file;x._st=x.time}})})}
-catch(e){console.warn('Không lưu được thư viện',e)}},400)}
+catch(e){console.warn('Không lưu được thư viện',e)}},now?0:400)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='hidden')return;if(acT){clearTimeout(acT);acT=null;autoCopy()}if(libSyncT)libSync(1)});
+window.addEventListener('beforeunload',e=>{if(acT||acRun||libSyncT){if(acT){clearTimeout(acT);acT=null;autoCopy()}if(libSyncT)libSync(1);e.preventDefault();e.returnValue=''}});
 async function libLoad(){try{const all=await idbDo('readonly',st=>st.getAll()),now=Date.now(),old=(all||[]).filter(r=>now-r.time>KEEP);
 if(old.length)await idbDo('readwrite',st=>old.forEach(r=>st.delete(r.id)));
 (all||[]).filter(r=>now-r.time<=KEEP).forEach(r=>{if(LIB.some(x=>x.id===r.id))return;const f=new File([r.blob],r.name,{type:r.type||r.blob.type||''});LIB.push({id:r.id,file:f,status:r.status,tone:r.tone,time:r.time,_sf:f,_st:r.time})});
@@ -1734,9 +1736,10 @@ $('#libBtn').addEventListener('click',()=>$('#shell').classList.toggle('libopen'
 $('#scrim').addEventListener('click',closePanels);
 const WS=new Set(['compress','convert','clean','split','watermark','numbers','info','organize']);
 let pv=null,pvTok=0,optsHome=null,wsRes=null,cpy=null,acT=null,acRun=false,acAgain=false,quietP=false;
-function libCopy(src,tool,file){if(cpy&&cpy.src===src&&cpy.tool===tool.id&&LIB.includes(cpy.item)){const it=cpy.item;it.file=file;it.time=Date.now();LIB.splice(LIB.indexOf(it),1);LIB.unshift(it);libRender();return it}const it={id:Math.random().toString(36).slice(2),file,status:tool.lib,tone:TONE[tool.id],time:Date.now()};LIB.unshift(it);libRender();cpy={src,tool:tool.id,item:it};return it}
+function libCopy(src,tool,file){if(cpy&&cpy.src===src&&cpy.tool===tool.id&&LIB.includes(cpy.item)){const it=cpy.item;it.file=cpy.keep?new File([file],it.file.name,{type:file.type||'application/pdf'}):file;it.time=Date.now();LIB.splice(LIB.indexOf(it),1);LIB.unshift(it);libRender();return it}
+const self=LIB.find(x=>x.file===src&&x.status===tool.lib);if(self){self.file=new File([file],self.file.name,{type:file.type||'application/pdf'});self.time=Date.now();LIB.splice(LIB.indexOf(self),1);LIB.unshift(self);libCur=self.id;libRender();cpy={src,tool:tool.id,item:self,keep:true};return self}const it={id:Math.random().toString(36).slice(2),file,status:tool.lib,tone:TONE[tool.id],time:Date.now()};LIB.unshift(it);libRender();cpy={src,tool:tool.id,item:it};return it}
 const orgDirty=()=>org&&org.pages.some((p,k)=>p.i!==k||p.rot||p.del||p.blank),edDirty=()=>ed&&ed.items&&ed.items.some(l=>l&&l.length);
-function schedCopy(){clearTimeout(acT);acT=setTimeout(autoCopy,1200)}
+function schedCopy(){clearTimeout(acT);acT=setTimeout(()=>{acT=null;autoCopy()},1200)}
 async function autoCopy(){const t=cur;if(!t||!files.length||busyNow)return;if(t.id==='edit'?!edDirty():t.id==='organize'?!orgDirty()||(org&&org.file!==files[0]):true)return;
 
 if(acRun){acAgain=true;return}acRun=true;const src=files[0];quietP=true;
@@ -1845,8 +1848,8 @@ if(!window.PDFLib||!PJ||!window.JSZip){say('Chưa tải được thư viện x�
 busyNow=true;upd();results=[];cmpView='';showRes();$('#prog').style.width='0';const tool=cur;
 try{
 const opt=getOpts();results=await tool.run(files,opt);$('#prog').style.width='100%';showRes();
-if($('#work').classList.contains('ws')&&canPV()&&results.length===1&&/\.pdf$/i.test(results[0].name)){const r=results[0];wsResSet({src:files[0],file:new File([r.blob],r.name,{type:'application/pdf'}),blob:r.blob,name:r.name,view:true,fx:tool.id==='convert'?{r:+opt.rot||0,b:+opt.blur||0}:null});libCopy(files[0],tool,wsRes.file);await drawPV(wsRes.file);pvStatus();const m=Tf('Đã áp dụng ({0}). Bản sao đã có trong Thư viện PDF. Chỉnh tiếp, dùng tiếp ở công cụ khác hoặc bấm "Tải PDF" để lưu.',fmt(r.blob.size));say(m);toast(m)}
-else{results.forEach(r=>{const f=new File([r.blob],r.name,{type:r.blob.type||''});if(results.length===1&&(tool.id==='edit'||tool.id==='organize')&&/\.pdf$/i.test(r.name))libCopy(files[0],tool,f);else libAdd(f,tool.lib,TONE[tool.id])});
+if($('#work').classList.contains('ws')&&canPV()&&results.length===1&&/\.pdf$/i.test(results[0].name)){const r=results[0];wsResSet({src:files[0],file:new File([r.blob],r.name,{type:'application/pdf'}),blob:r.blob,name:r.name,view:true,fx:tool.id==='convert'?{r:+opt.rot||0,b:+opt.blur||0}:null});{const it=libCopy(files[0],tool,wsRes.file);if(it&&it.file.name!==wsRes.name){wsRes.name=it.file.name;wsRes.file=it.file}}await drawPV(wsRes.file);pvStatus();const m=Tf('Đã áp dụng ({0}). Bản sao đã có trong Thư viện PDF. Chỉnh tiếp, dùng tiếp ở công cụ khác hoặc bấm "Tải PDF" để lưu.',fmt(r.blob.size));say(m);toast(m)}
+else{results.forEach(r=>{const f=new File([r.blob],r.name,{type:r.blob.type||''});if(results.length===1&&(tool.id==='edit'||tool.id==='organize')&&/\.pdf$/i.test(r.name)){const it=libCopy(files[0],tool,f);if(it)r.name=it.file.name}else libAdd(f,tool.lib,TONE[tool.id])});
 if(tool.id==='compare')say(cmpView&&results.length?'Xong. Bấm "Tải về" ở phần Kết quả bên dưới để lưu file.':'');
 else if(results.length===1){say(Tf('Đã tạo xong {0}. Đang mở hộp thoại lưu…',results[0].name));await save(results[0].blob,results[0].name)}
 else if($('#work').classList.contains('ws')){const z=results.find(r=>/\.zip$/.test(r.name))||results[0];say(Tf('Đã tạo xong {0}. Đang mở hộp thoại lưu…',z.name));await save(z.blob,z.name)}
