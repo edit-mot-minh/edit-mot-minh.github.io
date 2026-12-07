@@ -566,7 +566,7 @@ async function xlsxPages(z){
     const ps=deep(s,'pageSetup')[0],pm=deep(s,'pageMargins')[0],ori=att(ps,'orientation');
     const tw=cw.reduce((a,b)=>a+b,0),land=ori?ori==='landscape':tw>794-96,PW=land?1123:794,PH=land?794:1123;
     const mi=(k,d)=>Math.round(Math.min(1.2,Math.max(.2,+(att(pm,k)||d)))*96),ML=mi('left',.7),MR=mi('right',.7),MT=mi('top',.75),MB=mi('bottom',.75);
-    const CW=PW-ML-MR,CH=PH-MT-MB,k=Math.min(1,CW/tw);
+    const CW=PW-ML-MR,CH=PH-MT-MB,k=Math.min(1,(CW-4)/tw);
     const cg='<colgroup>'+cw.map(w=>`<col style="width:${w*k}px"/>`).join('')+'</colgroup>';
     const has=(r,c)=>{const x=cells[r+','+c];return!!(x&&x.val!=='')||skip.has(r+','+c)||!!merges[r+','+c]};
     const blocks=[];
@@ -580,7 +580,7 @@ async function xlsxPages(z){
         tr+=`<td${mg?` colspan="${mg[1]}"`:''} style="${bd}padding:0 3px;height:${H}px;line-height:1.15;font-family:${famCss(f)};font-size:${(f.sz||11)*k}pt;${f.b?'font-weight:700;':''}${f.i?'font-style:italic;':''}${f.u?'text-decoration:underline;':''}${f.c&&f.c!=='#000000'?'color:'+f.c+';':''}${fill?'background:'+fill+';':''}text-align:${al==='centerContinuous'?'center':al==='general'?'left':al};vertical-align:${x.va==='center'?'middle':x.va==='top'?'top':'bottom'};white-space:${x.wrap?'pre-wrap':'nowrap'};overflow:${spill?'visible':'hidden'};${cw[c]?'':'display:none;'}">${esc(txt)}</td>`}
       let im='';for(const P of pics)if(P.r0===r){const x0=(colX(P.c0)+P.co0)*k,y0=P.ro0*k;let w,h;if(P.c1!=null){w=(colX(P.c1)+P.co1)*k-x0;h=(rowY(P.r0,P.r1)+P.ro1)*k-y0}else{w=P.w*k;h=P.h*k}
         if(w>0&&h>0)im+=`<img src="${P.src}" style="position:absolute;left:${x0}px;top:${y0}px;width:${w}px;height:${h}px;z-index:2"/>`}
-      blocks.push({html:`<div style="position:relative"><table style="border-collapse:collapse;table-layout:fixed;width:${tw*k}px;margin-top:-1px;color:#000">${cg}<tr>${tr}</tr></table>${im}</div>`})}
+      blocks.push({html:`<div style="position:relative;padding:0 1px"><table style="border-collapse:collapse;table-layout:fixed;width:${tw*k}px;margin-top:-1px;color:#000">${cg}<tr>${tr}</tr></table>${im}</div>`})}
     for(const bs of paginate(blocks,CW,CH))pages.push({w:PW,h:PH,html:`<div style="position:absolute;left:${ML}px;top:${MT}px;width:${CW}px;height:${CH}px;overflow:hidden;color:#000">${bs.join('')}</div>`});
   }
   if(!pages.length)throw new Error('File Excel này không có ô nào có dữ liệu.');
