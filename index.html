@@ -502,12 +502,15 @@ async function xlsxPages(z){
   const wb=xdoc(await zread(z,'xl/workbook.xml')),rels=await zrels(z,'xl/_rels/workbook.xml.rels');
   const ssx=await zread(z,'xl/sharedStrings.xml'),ss=ssx?deep(xdoc(ssx),'si').map(si=>deep(si,'t').map(t=>t.textContent).join('')):[];
   const NS=(e,n)=>e?[...e.getElementsByTagNameNS('*',n)]:[],NS1=(e,n)=>NS(e,n)[0]||null;
+  const thx=await zread(z,'xl/theme/theme1.xml');let TH=[];if(thx){const T0=xdoc(thx),cs=NS1(T0,'clrScheme');const pick=n=>{const e=NS1(cs,n);if(!e)return null;const c=e.firstElementChild;return c?(c.getAttribute('lastClr')||c.getAttribute('val')):null};TH=['lt1','dk1','lt2','dk2','accent1','accent2','accent3','accent4','accent5','accent6','hlink','folHlink'].map(pick)}
+  const IDX={0:'000000',1:'FFFFFF',2:'FF0000',3:'00FF00',4:'0000FF',5:'FFFF00',6:'FF00FF',7:'00FFFF',8:'000000',9:'FFFFFF',10:'FF0000',11:'00FF00',12:'0000FF',13:'FFFF00',14:'FF00FF',15:'00FFFF',16:'800000',17:'008000',18:'000080',19:'808000',20:'800080',21:'008080',22:'C0C0C0',23:'808080',44:'99CCFF',45:'FF99CC',46:'CC99FF',47:'FFCC99',48:'3366FF',49:'33CCCC',50:'99CC00',51:'FFCC00',52:'FF9900',53:'FF6600'};
+  const colOf=e=>{if(!e)return null;let v=att(e,'rgb');if(v)v=v.slice(-6);else if(att(e,'theme')!=null)v=TH[+att(e,'theme')];else if(att(e,'indexed')!=null)v=IDX[+att(e,'indexed')];if(!v||!/^[0-9a-f]{6}$/i.test(v))return null;const t=+(att(e,'tint')||0);if(t){v=[0,2,4].map(i=>{let c=parseInt(v.substr(i,2),16);c=t<0?c*(1+t):c+(255-c)*t;return Math.round(Math.max(0,Math.min(255,c))).toString(16).padStart(2,'0')}).join('')}return'#'+v.toLowerCase()};
   const stx=await zread(z,'xl/styles.xml');let xfs=[],fonts=[],fills=[],bords=[],fmts={};
   const BW={thin:'1px solid',hair:'1px solid',medium:'2px solid',thick:'3px solid',dashed:'1px dashed',dotted:'1px dotted',double:'3px double',mediumDashed:'2px dashed',dashDot:'1px dashed',mediumDashDot:'2px dashed',dashDotDot:'1px dotted',slantDashDot:'2px dashed'};
   if(stx){const s=xdoc(stx);
-    fonts=kids(deep(s,'fonts')[0],'font').map(f=>({b:!!kid(f,'b'),i:!!kid(f,'i'),u:!!kid(f,'u'),sz:+(att(kid(f,'sz'),'val')||11),c:hx6((att(kid(f,'color'),'rgb')||'').slice(-6)),n:att(kid(f,'name'),'val')||'',fam:+(att(kid(f,'family'),'val')||0)}));
-    fills=kids(deep(s,'fills')[0],'fill').map(f=>{const pf=kid(f,'patternFill');if(pf&&att(pf,'patternType')==='none')return null;const fg=deep(f,'fgColor')[0];const r=att(fg,'rgb');return r?hx6(r.slice(-6)):null});
-    bords=kids(deep(s,'borders')[0],'border').map(b=>{const o={};for(const sd of['left','right','top','bottom']){const e=kid(b,sd),st=att(e,'style');if(st&&BW[st]){const c=hx6((att(kid(e,'color'),'rgb')||'').slice(-6))||'#000';o[sd]=`${BW[st]} ${c}`}}return o});
+    fonts=kids(deep(s,'fonts')[0],'font').map(f=>({b:!!kid(f,'b'),i:!!kid(f,'i'),u:!!kid(f,'u'),sz:+(att(kid(f,'sz'),'val')||11),c:colOf(kid(f,'color')),n:att(kid(f,'name'),'val')||'',fam:+(att(kid(f,'family'),'val')||0)}));
+    fills=kids(deep(s,'fills')[0],'fill').map(f=>{const pf=kid(f,'patternFill');if(!pf||!att(pf,'patternType')||att(pf,'patternType')==='none'||att(pf,'patternType')==='gray125')return null;const c=colOf(kid(pf,'fgColor'));return c&&c!=='#ffffff'?c:c});
+    bords=kids(deep(s,'borders')[0],'border').map(b=>{const o={};for(const sd of['left','right','top','bottom']){const e=kid(b,sd),st=att(e,'style');if(st&&BW[st]){const c=colOf(kid(e,'color'))||'#000';o[sd]=`${BW[st]} ${c}`}}return o});
     for(const n of deep(s,'numFmt'))fmts[att(n,'numFmtId')]=att(n,'formatCode');
     xfs=kids(deep(s,'cellXfs')[0],'xf').map(x=>({f:+att(x,'fontId')||0,fill:+att(x,'fillId')||0,b:+att(x,'borderId')||0,n:+att(x,'numFmtId')||0,al:att(kid(x,'alignment'),'horizontal'),va:att(kid(x,'alignment'),'vertical'),wrap:att(kid(x,'alignment'),'wrapText')==='1'}))}
   const colIx=r=>{let n=0;for(const ch of r.replace(/\d+/g,''))n=n*26+ch.charCodeAt(0)-64;return n-1};
@@ -531,15 +534,19 @@ async function xlsxPages(z){
       else out+=t;
       if(/[ymd]/i.test(l))lastH=false});
     return out.trim()};
+  const VN=typeof LANG==='undefined'||LANG==='vi';
   const fmtNum=(v,id)=>{const n=+v;if(isNaN(n))return v;if(isDate(id))return fmtDate(n,id);
+    {const sec=codeOf(id).split(';');if(n===0&&sec.length>2&&/[0#]/.test(sec[0])){const z0=sec[2].replace(/_.|\*./g,'').replace(/\?/g,'').replace(/"([^"]*)"/g,'$1').replace(/\\(.)/g,'$1').trim();if(!/[0#]/.test(z0))return z0}}
     const f0=codeOf(id).split(';')[0].replace(/\[[^\]]*\]|"[^"]*"/g,'');
     if(id===9||id===10||/%/.test(f0))return(n*100).toFixed(id===9?0:((f0.split('.')[1]||'').replace(/[^0#]/g,'').length||(id===10?2:0)))+'%';
-    const f=f0||({1:'0',2:'0.00',3:'#,##0',4:'#,##0.00'})[id];if(f&&/[0#]/.test(f)){const dec=(f.split('.')[1]||'').replace(/[^0#]/g,'').length;let s=Math.abs(n).toFixed(dec);if(/,/.test(f)){const [a,b]=s.split('.');s=a.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(b?'.'+b:'')}return(n<0?'-':'')+s}
+    const f=f0||({1:'0',2:'0.00',3:'#,##0',4:'#,##0.00'})[id];if(f&&/[0#]/.test(f)){const dec=(f.split('.')[1]||'').replace(/[^0#]/g,'').length;let s=Math.abs(n).toFixed(dec);if(/,/.test(f)){const [a,b]=s.split('.');s=a.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(b?'.'+b:'')}if(VN)s=s.replace(/[.,]/g,m=>m==='.'?',':'.');if(n<0&&/\(/.test(codeOf(id).split(';')[1]||''))return'('+s+')';return(n<0?'-':'')+s}
     return String(Math.round(n*1e10)/1e10)};
   const famCss=f=>{const n=f.n||'Calibri',g=f.fam===1||/times|palatino|georgia|garamond|cambria|book antiqua|serif/i.test(n)?'serif':f.fam===3||/courier|consol|mono/i.test(n)?'monospace':'sans-serif';
     const alt={'Palatino Linotype':"'Palatino Linotype','Book Antiqua',Palatino",'Calibri':"Calibri,Carlito",'Cambria':"Cambria,Caladea",'Arial':"Arial,'Liberation Sans'",'Times New Roman':"'Times New Roman',Tinos,'Liberation Serif'"}[n]||`'${n.replace(/'/g,'')}'`;return`${alt},${g}`};
-  const pages=[];
-  for(const sh of deep(wb,'sheet')){
+  const PA={};for(const dn of deep(wb,'definedName'))if(att(dn,'name')==='_xlnm.Print_Area'&&att(dn,'localSheetId')!=null){const m=(dn.textContent||'').split(',')[0].match(/!\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?/);if(m)PA[+att(dn,'localSheetId')]={c0:colIx(m[1]),r0:+m[2]-1,c1:colIx(m[3]||m[1]),r1:+(m[4]||m[2])-1}}
+  const anyPA=Object.keys(PA).length>0;
+  const pages=[];let si=-1;
+  for(const sh of deep(wb,'sheet')){si++;const pa=PA[si];if(anyPA&&!pa)continue;
     const rid=att(sh,'r:id'),tgt=rels[rid]&&rjoin('xl/workbook.xml',rels[rid].t);if(!tgt)continue;const sx=await zread(z,tgt);if(!sx)continue;const s=xdoc(sx);
     if(att(sh,'state')==='hidden'||att(sh,'state')==='veryHidden')continue;
     const sfp=deep(s,'sheetFormatPr')[0],defH=+(att(sfp,'defaultRowHeight')||15),grid=att(deep(s,'printOptions')[0],'gridLines')==='1';
@@ -548,6 +555,7 @@ async function xlsxPages(z){
       for(const c of kids(r,'c')){const ref=att(c,'r'),ci=colIx(ref),t=att(c,'t'),st=+(att(c,'s')||0),v=kid(c,'v');let val='';
         if(t==='s')val=ss[+(v&&v.textContent)]||'';else if(t==='inlineStr')val=deep(c,'t').map(x=>x.textContent).join('');else if(t==='b')val=v&&v.textContent==='1'?'TRUE':'FALSE';else if(t==='str'||t==='e')val=v?v.textContent:'';else if(v)val=fmtNum(v.textContent,(xfs[st]||{}).n||0);
         const num=!t||t==='n';const x=xfs[st]||{};const deco=fills[x.fill]||Object.keys(bords[x.b]||{}).length;
+        if(pa&&(ri<pa.r0||ri>pa.r1||ci<pa.c0||ci>pa.c1))continue;
         if(val!==''||deco){cells[ri+','+ci]={val,num,st};if(val!==''){maxR=Math.max(maxR,ri);maxC=Math.max(maxC,ci)}}}}
     if(maxR<0)continue;
     // pictures
@@ -557,9 +565,11 @@ async function xlsxPages(z){
         const src=await zimg(z,rjoin(dp,ir.t));if(!src)continue;const g=(e,n)=>+((NS1(e,n)||{}).textContent||0);const fr=NS1(an,'from'),to=NS1(an,'to'),ext=NS1(an,'ext');
         const P={src,c0:g(fr,'col'),co0:g(fr,'colOff')/9525,r0:g(fr,'row'),ro0:g(fr,'rowOff')/9525};
         if(to&&an.localName==='twoCellAnchor')Object.assign(P,{c1:g(to,'col'),co1:g(to,'colOff')/9525,r1:g(to,'row'),ro1:g(to,'rowOff')/9525});else if(ext){P.w=+att(ext,'cx')/9525;P.h=+att(ext,'cy')/9525}
-        pics.push(P);maxR=Math.max(maxR,P.r1!=null?P.r1:P.r0);maxC=Math.max(maxC,P.c1!=null?Math.max(0,P.c1-(P.co1?0:1)):P.c0)}}
+        if(pa&&(P.r0>pa.r1||P.c0>pa.c1))continue;pics.push(P);if(!pa){maxR=Math.max(maxR,P.r1!=null?P.r1:P.r0);maxC=Math.max(maxC,P.c1!=null?Math.max(0,P.c1-(P.co1?0:1)):P.c0)}}}
+    if(pa){maxR=pa.r1;maxC=pa.c1}
     const cw=[];for(let i=0;i<=maxC;i++)cw[i]=64;
     for(const c of deep(s,'col')){const w=+att(c,'width');for(let i=+att(c,'min')-1;i<=Math.min(maxC,+att(c,'max')-1);i++)if(att(c,'hidden')==='1')cw[i]=0;else if(w)cw[i]=Math.round(w*7+5)}
+    if(pa)for(let i=0;i<pa.c0;i++)cw[i]=0;
     const rh=r=>hidR.has(r)?0:(rowsH[r]||defH)*96/72,colX=c=>{let x=0;for(let i=0;i<c&&i<cw.length;i++)x+=cw[i];return x},rowY=(a,b)=>{let y=0;for(let r=a;r<b;r++)y+=rh(r);return y};
     const merges={},skip=new Map();
     for(const m of deep(s,'mergeCell')){const [a,b]=att(m,'ref').split(':');if(!b)continue;const r0=+a.replace(/\D/g,'')-1,c0=colIx(a),r1=+b.replace(/\D/g,'')-1,c1=colIx(b);merges[r0+','+c0]=[r1-r0+1,c1-c0+1];for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(r!==r0||c!==c0)skip.set(r+','+c,c===c0&&r!==r0?[r0,c0,c1-c0+1]:null)}
@@ -570,13 +580,15 @@ async function xlsxPages(z){
     const cg='<colgroup>'+cw.map(w=>`<col style="width:${w*k}px"/>`).join('')+'</colgroup>';
     const has=(r,c)=>{const x=cells[r+','+c];return!!(x&&x.val!=='')||skip.has(r+','+c)||!!merges[r+','+c]};
     const blocks=[];
-    for(let r=0;r<=maxR;r++){if(hidR.has(r))continue;let tr='';const H=rh(r)*k;
+    const BO=(r,c)=>{const x=cells[r+','+c];return x?bords[(xfs[x.st]||{}).b]||{}:{}};
+    for(let r=pa?pa.r0:0;r<=maxR;r++){if(hidR.has(r))continue;let tr='';const H=rh(r)*k;
       for(let c=0;c<=maxC;c++){const key=r+','+c;
-        if(skip.has(key)){const ph=skip.get(key);if(ph){const o=cells[ph[0]+','+ph[1]],ox=o?xfs[o.st]||{}:{},of=fills[ox.fill];tr+=`<td colspan="${ph[2]}" style="padding:0;height:${H}px;${of?'background:'+of+';':''}"></td>`}continue}
+        if(skip.has(key)){const ph=skip.get(key);if(ph){const o=cells[ph[0]+','+ph[1]],ox=o?xfs[o.st]||{}:{},of=fills[ox.fill],c1=c+ph[2]-1,bl=BO(r,c).left,br=BO(r,c1).right,bb=BO(r,c).bottom||BO(r,c1).bottom;tr+=`<td colspan="${ph[2]}" style="padding:0;height:${H}px;${of?'background:'+of+';':''}${!grid&&bl?'border-left:'+bl+';':''}${!grid&&br?'border-right:'+br+';':''}${!grid&&bb?'border-bottom:'+bb+';':''}"></td>`}continue}
         const cell=cells[key],x=cell?xfs[cell.st]||{}:{},f=fonts[x.f]||fonts[0]||{},mg=merges[key],B=bords[x.b]||{};
         const al=x.al||(cell&&cell.num&&cell.val!==''?'right':'left'),fill=fills[x.fill],txt=cell?cell.val:'';
         let spill=false;if(txt&&!x.wrap&&!mg&&(al==='left'||al==='general'||!x.al)&&!cell.num){let c2=c+1;while(c2<=maxC&&!has(r,c2))c2++;spill=c2>c+1}
-        const bd=grid?'border:1px solid #d4d4d8;':['left','right','top','bottom'].map(sd=>B[sd]?`border-${sd}:${B[sd]};`:'').join('');
+        let BB=B;if(mg){const c1=c+mg[1]-1,r1=r+mg[0]-1,R1=BO(r,c1),Rb=BO(r1,c);BB=Object.assign({},B);if(!BB.right&&R1.right)BB.right=R1.right;if(mg[0]===1&&!BB.bottom){for(let cc=c;cc<=c1&&!BB.bottom;cc++)BB.bottom=BO(r,cc).bottom}if(mg[0]>1)delete BB.bottom;if(!BB.top){for(let cc=c;cc<=c1&&!BB.top;cc++)BB.top=BO(r,cc).top}}
+        const bd=grid?'border:1px solid #d4d4d8;':['left','right','top','bottom'].map(sd=>BB[sd]?`border-${sd}:${BB[sd]};`:'').join('');
         tr+=`<td${mg?` colspan="${mg[1]}"`:''} style="${bd}padding:0 3px;height:${H}px;line-height:1.15;font-family:${famCss(f)};font-size:${(f.sz||11)*k}pt;${f.b?'font-weight:700;':''}${f.i?'font-style:italic;':''}${f.u?'text-decoration:underline;':''}${f.c&&f.c!=='#000000'?'color:'+f.c+';':''}${fill?'background:'+fill+';':''}text-align:${al==='centerContinuous'?'center':al==='general'?'left':al};vertical-align:${x.va==='center'?'middle':x.va==='top'?'top':'bottom'};white-space:${x.wrap?'pre-wrap':'nowrap'};overflow:${spill?'visible':'hidden'};${cw[c]?'':'display:none;'}">${esc(txt)}</td>`}
       let im='';for(const P of pics)if(P.r0===r){const x0=(colX(P.c0)+P.co0)*k,y0=P.ro0*k;let w,h;if(P.c1!=null){w=(colX(P.c1)+P.co1)*k-x0;h=(rowY(P.r0,P.r1)+P.ro1)*k-y0}else{w=P.w*k;h=P.h*k}
         if(w>0&&h>0)im+=`<img src="${P.src}" style="position:absolute;left:${x0}px;top:${y0}px;width:${w}px;height:${h}px;z-index:2"/>`}
