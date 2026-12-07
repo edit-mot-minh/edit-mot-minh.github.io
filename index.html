@@ -501,41 +501,87 @@ async function docxPages(z){
 async function xlsxPages(z){
   const wb=xdoc(await zread(z,'xl/workbook.xml')),rels=await zrels(z,'xl/_rels/workbook.xml.rels');
   const ssx=await zread(z,'xl/sharedStrings.xml'),ss=ssx?deep(xdoc(ssx),'si').map(si=>deep(si,'t').map(t=>t.textContent).join('')):[];
-  const stx=await zread(z,'xl/styles.xml');let xfs=[],fonts=[],fills=[],fmts={};
-  if(stx){const s=xdoc(stx);fonts=kids(deep(s,'fonts')[0],'font').map(f=>({b:!!kid(f,'b'),i:!!kid(f,'i'),sz:+(att(kid(f,'sz'),'val')||11),c:hx6((att(kid(f,'color'),'rgb')||'').slice(-6))}));
-    fills=kids(deep(s,'fills')[0],'fill').map(f=>{const fg=deep(f,'fgColor')[0];const r=att(fg,'rgb');return r?hx6(r.slice(-6)):null});
+  const NS=(e,n)=>e?[...e.getElementsByTagNameNS('*',n)]:[],NS1=(e,n)=>NS(e,n)[0]||null;
+  const stx=await zread(z,'xl/styles.xml');let xfs=[],fonts=[],fills=[],bords=[],fmts={};
+  const BW={thin:'1px solid',hair:'1px solid',medium:'2px solid',thick:'3px solid',dashed:'1px dashed',dotted:'1px dotted',double:'3px double',mediumDashed:'2px dashed',dashDot:'1px dashed',mediumDashDot:'2px dashed',dashDotDot:'1px dotted',slantDashDot:'2px dashed'};
+  if(stx){const s=xdoc(stx);
+    fonts=kids(deep(s,'fonts')[0],'font').map(f=>({b:!!kid(f,'b'),i:!!kid(f,'i'),u:!!kid(f,'u'),sz:+(att(kid(f,'sz'),'val')||11),c:hx6((att(kid(f,'color'),'rgb')||'').slice(-6)),n:att(kid(f,'name'),'val')||'',fam:+(att(kid(f,'family'),'val')||0)}));
+    fills=kids(deep(s,'fills')[0],'fill').map(f=>{const pf=kid(f,'patternFill');if(pf&&att(pf,'patternType')==='none')return null;const fg=deep(f,'fgColor')[0];const r=att(fg,'rgb');return r?hx6(r.slice(-6)):null});
+    bords=kids(deep(s,'borders')[0],'border').map(b=>{const o={};for(const sd of['left','right','top','bottom']){const e=kid(b,sd),st=att(e,'style');if(st&&BW[st]){const c=hx6((att(kid(e,'color'),'rgb')||'').slice(-6))||'#000';o[sd]=`${BW[st]} ${c}`}}return o});
     for(const n of deep(s,'numFmt'))fmts[att(n,'numFmtId')]=att(n,'formatCode');
-    xfs=kids(deep(s,'cellXfs')[0],'xf').map(x=>({f:+att(x,'fontId')||0,fill:+att(x,'fillId')||0,n:+att(x,'numFmtId')||0,al:att(kid(x,'alignment'),'horizontal'),wrap:att(kid(x,'alignment'),'wrapText')==='1'}))}
+    xfs=kids(deep(s,'cellXfs')[0],'xf').map(x=>({f:+att(x,'fontId')||0,fill:+att(x,'fillId')||0,b:+att(x,'borderId')||0,n:+att(x,'numFmtId')||0,al:att(kid(x,'alignment'),'horizontal'),va:att(kid(x,'alignment'),'vertical'),wrap:att(kid(x,'alignment'),'wrapText')==='1'}))}
   const colIx=r=>{let n=0;for(const ch of r.replace(/\d+/g,''))n=n*26+ch.charCodeAt(0)-64;return n-1};
-  const isDate=id=>(id>=14&&id<=22)||(id>=45&&id<=47)||(fmts[id]&&/[dmy]/i.test(fmts[id].replace(/\[[^\]]*\]|"[^"]*"/g,''))&&!/0/.test(fmts[id]));
-  const fmtNum=(v,id)=>{const n=+v;if(isNaN(n))return v;if(isDate(id)){const d=new Date(Math.round((n-25569)*864e5));const p=x=>String(x).padStart(2,'0');return`${p(d.getUTCDate())}/${p(d.getUTCMonth()+1)}/${d.getUTCFullYear()}`}
-    if(id===9||id===10||(fmts[id]&&/%/.test(fmts[id])))return(n*100).toFixed(id===9?0:2)+'%';
-    const f=fmts[id]||({1:'0',2:'0.00',3:'#,##0',4:'#,##0.00'})[id];if(f){const dec=(f.split('.')[1]||'').replace(/[^0#]/g,'').length;let s=n.toFixed(dec);if(/,/.test(f)){const [a,b]=s.split('.');s=a.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(b?'.'+b:'')}return s}
+  const BUILT={14:'dd/mm/yyyy',15:'d-mmm-yy',16:'d-mmm',17:'mmm-yy',18:'h:mm AM/PM',19:'h:mm:ss AM/PM',20:'h:mm',21:'h:mm:ss',22:'dd/mm/yyyy h:mm',45:'mm:ss',46:'[h]:mm:ss',47:'mm:ss.0'};
+  const codeOf=id=>fmts[id]||BUILT[id]||'';
+  const isDate=id=>{if((id>=14&&id<=22)||(id>=45&&id<=47))return true;const f=fmts[id];return!!f&&/[dmyhs]/i.test(f.replace(/\[[^\]]*\]|"[^"]*"|\\./g,''))&&!/[0#]/.test(f.replace(/\[[^\]]*\]|"[^"]*"/g,''))};
+  const MV=['Thg1','Thg2','Thg3','Thg4','Thg5','Thg6','Thg7','Thg8','Thg9','Thg10','Thg11','Thg12'],ME=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],MEF=['January','February','March','April','May','June','July','August','September','October','November','December'],DE=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],DEF=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],DV=['CN','T2','T3','T4','T5','T6','T7'],DVF=['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'];
+  const fmtDate=(n,id)=>{let code=codeOf(id).split(';')[0];const lc=(code.match(/\[\$-([0-9A-Fa-f]+)\]/)||[])[1],vi=lc?/42a$/i.test(lc):id<100;
+    code=code.replace(/\[[^\]]*\]/g,'').replace(/\\(.)/g,'$1').replace(/"([^"]*)"/g,'$1').replace(/_.|\*./g,'');
+    const d=new Date(Math.round((n-25569)*864e5)),Y=d.getUTCFullYear(),Mo=d.getUTCMonth(),D=d.getUTCDate(),H=d.getUTCHours(),Mi=d.getUTCMinutes(),S=d.getUTCSeconds(),W=d.getUTCDay();
+    const ap=/AM\/PM|A\/P/i.test(code)&&!vi;if(vi)code=code.replace(/\s*(AM\/PM|A\/P)/ig,'');
+    const p2=x=>String(x).padStart(2,'0'),toks=code.match(/yyyy|yy|mmmmm|mmmm|mmm|mm|m|dddd|ddd|dd|d|hh|h|ss|s|AM\/PM|A\/P|[^ymdhsA]+|./gi)||[];
+    let out='',lastH=false;
+    toks.forEach((t,i)=>{const l=t.toLowerCase();const nxt=(toks.slice(i+1).find(x=>/[ymdhs]/i.test(x))||'').toLowerCase();
+      if(l==='yyyy')out+=Y;else if(l==='yy')out+=p2(Y%100);
+      else if(l==='mmmmm')out+=(vi?MV:ME)[Mo][0];else if(l==='mmmm')out+=vi?'Tháng '+(Mo+1):MEF[Mo];else if(l==='mmm')out+=(vi?MV:ME)[Mo];
+      else if(l==='mm'||l==='m'){if(lastH||nxt[0]==='s')out+=l==='mm'?p2(Mi):Mi;else out+=l==='mm'||vi?p2(Mo+1):Mo+1}
+      else if(l==='dddd')out+=(vi?DVF:DEF)[W];else if(l==='ddd')out+=(vi?DV:DE)[W];else if(l==='dd'||l==='d')out+=l==='dd'||vi?p2(D):D;
+      else if(l==='hh'||l==='h'){const hh=ap?(H%12||12):H;out+=l==='hh'||(vi&&!ap)?p2(hh):hh;lastH=true;return}
+      else if(l==='ss'||l==='s')out+=l==='ss'?p2(S):S;else if(l==='am/pm')out+=H<12?'AM':'PM';else if(l==='a/p')out+=H<12?'A':'P';
+      else out+=t;
+      if(/[ymd]/i.test(l))lastH=false});
+    return out.trim()};
+  const fmtNum=(v,id)=>{const n=+v;if(isNaN(n))return v;if(isDate(id))return fmtDate(n,id);
+    const f0=codeOf(id).split(';')[0].replace(/\[[^\]]*\]|"[^"]*"/g,'');
+    if(id===9||id===10||/%/.test(f0))return(n*100).toFixed(id===9?0:((f0.split('.')[1]||'').replace(/[^0#]/g,'').length||(id===10?2:0)))+'%';
+    const f=f0||({1:'0',2:'0.00',3:'#,##0',4:'#,##0.00'})[id];if(f&&/[0#]/.test(f)){const dec=(f.split('.')[1]||'').replace(/[^0#]/g,'').length;let s=Math.abs(n).toFixed(dec);if(/,/.test(f)){const [a,b]=s.split('.');s=a.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(b?'.'+b:'')}return(n<0?'-':'')+s}
     return String(Math.round(n*1e10)/1e10)};
+  const famCss=f=>{const n=f.n||'Calibri',g=f.fam===1||/times|palatino|georgia|garamond|cambria|book antiqua|serif/i.test(n)?'serif':f.fam===3||/courier|consol|mono/i.test(n)?'monospace':'sans-serif';
+    const alt={'Palatino Linotype':"'Palatino Linotype','Book Antiqua',Palatino",'Calibri':"Calibri,Carlito",'Cambria':"Cambria,Caladea",'Arial':"Arial,'Liberation Sans'",'Times New Roman':"'Times New Roman',Tinos,'Liberation Serif'"}[n]||`'${n.replace(/'/g,'')}'`;return`${alt},${g}`};
   const pages=[];
   for(const sh of deep(wb,'sheet')){
     const rid=att(sh,'r:id'),tgt=rels[rid]&&rjoin('xl/workbook.xml',rels[rid].t);if(!tgt)continue;const sx=await zread(z,tgt);if(!sx)continue;const s=xdoc(sx);
-    if(att(sh,'state')==='hidden')continue;
-    const cells={},rowsH={};let maxR=-1,maxC=-1;
-    for(const r of deep(s,'row')){const ri=+att(r,'r')-1;if(att(r,'ht'))rowsH[ri]=+att(r,'ht');
+    if(att(sh,'state')==='hidden'||att(sh,'state')==='veryHidden')continue;
+    const sfp=deep(s,'sheetFormatPr')[0],defH=+(att(sfp,'defaultRowHeight')||15),grid=att(deep(s,'printOptions')[0],'gridLines')==='1';
+    const cells={},rowsH={},hidR=new Set();let maxR=-1,maxC=-1;
+    for(const r of deep(s,'row')){const ri=+att(r,'r')-1;if(att(r,'ht'))rowsH[ri]=+att(r,'ht');if(att(r,'hidden')==='1')hidR.add(ri);
       for(const c of kids(r,'c')){const ref=att(c,'r'),ci=colIx(ref),t=att(c,'t'),st=+(att(c,'s')||0),v=kid(c,'v');let val='';
         if(t==='s')val=ss[+(v&&v.textContent)]||'';else if(t==='inlineStr')val=deep(c,'t').map(x=>x.textContent).join('');else if(t==='b')val=v&&v.textContent==='1'?'TRUE':'FALSE';else if(t==='str'||t==='e')val=v?v.textContent:'';else if(v)val=fmtNum(v.textContent,(xfs[st]||{}).n||0);
-        const num=!t||t==='n';const x=xfs[st]||{};const fill=fills[x.fill];
-        if(val!==''||fill){cells[ri+','+ci]={val,num,st};if(val!==''){maxR=Math.max(maxR,ri);maxC=Math.max(maxC,ci)}}}}
+        const num=!t||t==='n';const x=xfs[st]||{};const deco=fills[x.fill]||Object.keys(bords[x.b]||{}).length;
+        if(val!==''||deco){cells[ri+','+ci]={val,num,st};if(val!==''){maxR=Math.max(maxR,ri);maxC=Math.max(maxC,ci)}}}}
     if(maxR<0)continue;
+    // pictures
+    const pics=[];const srels=await zrels(z,tgt.replace(/([^/]+)$/,'_rels/$1.rels'));
+    for(const dr of deep(s,'drawing')){const r=srels[att(dr,'r:id')];if(!r)continue;const dp=rjoin(tgt,r.t),dx=await zread(z,dp);if(!dx)continue;const D=xdoc(dx),drels=await zrels(z,dp.replace(/([^/]+)$/,'_rels/$1.rels'));
+      for(const an of[...NS(D,'twoCellAnchor'),...NS(D,'oneCellAnchor')]){const pic=NS1(an,'pic');if(!pic)continue;const bl=NS1(pic,'blip'),emb=bl&&(bl.getAttribute('r:embed')||bl.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','embed'));const ir=emb&&drels[emb];if(!ir)continue;
+        const src=await zimg(z,rjoin(dp,ir.t));if(!src)continue;const g=(e,n)=>+((NS1(e,n)||{}).textContent||0);const fr=NS1(an,'from'),to=NS1(an,'to'),ext=NS1(an,'ext');
+        const P={src,c0:g(fr,'col'),co0:g(fr,'colOff')/9525,r0:g(fr,'row'),ro0:g(fr,'rowOff')/9525};
+        if(to&&an.localName==='twoCellAnchor')Object.assign(P,{c1:g(to,'col'),co1:g(to,'colOff')/9525,r1:g(to,'row'),ro1:g(to,'rowOff')/9525});else if(ext){P.w=+att(ext,'cx')/9525;P.h=+att(ext,'cy')/9525}
+        pics.push(P);maxR=Math.max(maxR,P.r1!=null?P.r1:P.r0);maxC=Math.max(maxC,P.c1!=null?Math.max(0,P.c1-(P.co1?0:1)):P.c0)}}
     const cw=[];for(let i=0;i<=maxC;i++)cw[i]=64;
     for(const c of deep(s,'col')){const w=+att(c,'width');for(let i=+att(c,'min')-1;i<=Math.min(maxC,+att(c,'max')-1);i++)if(att(c,'hidden')==='1')cw[i]=0;else if(w)cw[i]=Math.round(w*7+5)}
-    const merges={},skip=new Set();
-    for(const m of deep(s,'mergeCell')){const [a,b]=att(m,'ref').split(':');if(!b)continue;const r0=+a.replace(/\D/g,'')-1,c0=colIx(a),r1=+b.replace(/\D/g,'')-1,c1=colIx(b);merges[r0+','+c0]=[r1-r0+1,c1-c0+1];for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(r!==r0||c!==c0)skip.add(r+','+c)}
-    const tw=cw.reduce((a,b)=>a+b,0),land=tw>794-96,PW=land?1123:794,PH=land?794:1123,M=48,CW=PW-2*M,CH=PH-2*M,k=Math.min(1,CW/tw);
+    const rh=r=>hidR.has(r)?0:(rowsH[r]||defH)*96/72,colX=c=>{let x=0;for(let i=0;i<c&&i<cw.length;i++)x+=cw[i];return x},rowY=(a,b)=>{let y=0;for(let r=a;r<b;r++)y+=rh(r);return y};
+    const merges={},skip=new Map();
+    for(const m of deep(s,'mergeCell')){const [a,b]=att(m,'ref').split(':');if(!b)continue;const r0=+a.replace(/\D/g,'')-1,c0=colIx(a),r1=+b.replace(/\D/g,'')-1,c1=colIx(b);merges[r0+','+c0]=[r1-r0+1,c1-c0+1];for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(r!==r0||c!==c0)skip.set(r+','+c,c===c0&&r!==r0?[r0,c0,c1-c0+1]:null)}
+    const ps=deep(s,'pageSetup')[0],pm=deep(s,'pageMargins')[0],ori=att(ps,'orientation');
+    const tw=cw.reduce((a,b)=>a+b,0),land=ori?ori==='landscape':tw>794-96,PW=land?1123:794,PH=land?794:1123;
+    const mi=(k,d)=>Math.round(Math.min(1.2,Math.max(.2,+(att(pm,k)||d)))*96),ML=mi('left',.7),MR=mi('right',.7),MT=mi('top',.75),MB=mi('bottom',.75);
+    const CW=PW-ML-MR,CH=PH-MT-MB,k=Math.min(1,CW/tw);
     const cg='<colgroup>'+cw.map(w=>`<col style="width:${w*k}px"/>`).join('')+'</colgroup>';
+    const has=(r,c)=>{const x=cells[r+','+c];return!!(x&&x.val!=='')||skip.has(r+','+c)||!!merges[r+','+c]};
     const blocks=[];
-    for(let r=0;r<=maxR;r++){let tr='';
-      for(let c=0;c<=maxC;c++){const key=r+','+c;if(skip.has(key))continue;const cell=cells[key],x=cell?xfs[cell.st]||{}:{},f=fonts[x.f]||{},mg=merges[key];
-        const al=x.al||(cell&&cell.num?'right':'left');const fill=fills[x.fill];
-        tr+=`<td${mg?` rowspan="1" colspan="${mg[1]}"`:''} style="border:1px solid #d4d4d8;padding:1px 4px;height:${(rowsH[r]||15)*1.333*k}px;font-size:${(f.sz||11)*k}pt;${f.b?'font-weight:700;':''}${f.i?'font-style:italic;':''}${f.c&&f.c!=='#000000'?'color:'+f.c+';':''}${fill?'background:'+fill+';':''}text-align:${al==='centerContinuous'?'center':al};white-space:${x.wrap?'pre-wrap':'nowrap'};overflow:hidden;${cw[c]?'':'display:none;'}">${cell?esc(cell.val):''}</td>`}
-      blocks.push({html:`<table style="border-collapse:collapse;table-layout:fixed;width:${tw*k}px;font-family:Calibri,Arial,sans-serif;margin-top:-1px">${cg}<tr>${tr}</tr></table>`})}
-    for(const bs of paginate(blocks,CW,CH))pages.push({w:PW,h:PH,html:`<div style="position:absolute;left:${M}px;top:${M}px;width:${CW}px;height:${CH}px;overflow:hidden;color:#000">${bs.join('')}</div>`});
+    for(let r=0;r<=maxR;r++){if(hidR.has(r))continue;let tr='';const H=rh(r)*k;
+      for(let c=0;c<=maxC;c++){const key=r+','+c;
+        if(skip.has(key)){const ph=skip.get(key);if(ph){const o=cells[ph[0]+','+ph[1]],ox=o?xfs[o.st]||{}:{},of=fills[ox.fill];tr+=`<td colspan="${ph[2]}" style="padding:0;height:${H}px;${of?'background:'+of+';':''}"></td>`}continue}
+        const cell=cells[key],x=cell?xfs[cell.st]||{}:{},f=fonts[x.f]||fonts[0]||{},mg=merges[key],B=bords[x.b]||{};
+        const al=x.al||(cell&&cell.num&&cell.val!==''?'right':'left'),fill=fills[x.fill],txt=cell?cell.val:'';
+        let spill=false;if(txt&&!x.wrap&&!mg&&(al==='left'||al==='general'||!x.al)&&!cell.num){let c2=c+1;while(c2<=maxC&&!has(r,c2))c2++;spill=c2>c+1}
+        const bd=grid?'border:1px solid #d4d4d8;':['left','right','top','bottom'].map(sd=>B[sd]?`border-${sd}:${B[sd]};`:'').join('');
+        tr+=`<td${mg?` colspan="${mg[1]}"`:''} style="${bd}padding:0 3px;height:${H}px;line-height:1.15;font-family:${famCss(f)};font-size:${(f.sz||11)*k}pt;${f.b?'font-weight:700;':''}${f.i?'font-style:italic;':''}${f.u?'text-decoration:underline;':''}${f.c&&f.c!=='#000000'?'color:'+f.c+';':''}${fill?'background:'+fill+';':''}text-align:${al==='centerContinuous'?'center':al==='general'?'left':al};vertical-align:${x.va==='center'?'middle':x.va==='top'?'top':'bottom'};white-space:${x.wrap?'pre-wrap':'nowrap'};overflow:${spill?'visible':'hidden'};${cw[c]?'':'display:none;'}">${esc(txt)}</td>`}
+      let im='';for(const P of pics)if(P.r0===r){const x0=(colX(P.c0)+P.co0)*k,y0=P.ro0*k;let w,h;if(P.c1!=null){w=(colX(P.c1)+P.co1)*k-x0;h=(rowY(P.r0,P.r1)+P.ro1)*k-y0}else{w=P.w*k;h=P.h*k}
+        if(w>0&&h>0)im+=`<img src="${P.src}" style="position:absolute;left:${x0}px;top:${y0}px;width:${w}px;height:${h}px;z-index:2"/>`}
+      blocks.push({html:`<div style="position:relative"><table style="border-collapse:collapse;table-layout:fixed;width:${tw*k}px;margin-top:-1px;color:#000">${cg}<tr>${tr}</tr></table>${im}</div>`})}
+    for(const bs of paginate(blocks,CW,CH))pages.push({w:PW,h:PH,html:`<div style="position:absolute;left:${ML}px;top:${MT}px;width:${CW}px;height:${CH}px;overflow:hidden;color:#000">${bs.join('')}</div>`});
   }
   if(!pages.length)throw new Error('File Excel này không có ô nào có dữ liệu.');
   return pages;
