@@ -773,7 +773,7 @@ const W=sizes[n-1][0],cw=old.parentNode.clientWidth||800,sc=Math.min(4,Math.max(
 const {c}=await renderPage(pdf,n,sc);if(!ed||ed.file!==f)return;ed.sc[n-1]=sc;
 const now=$('#pc'+(n-1));if(now){c.id=now.id;c.className='pcv';now.replaceWith(c)}
 try{ed.runs[n-1]=await getRuns(pdf,n,c,sc)}catch(e){console.error(e);ed.runs[n-1]=[]}
-try{ed.ims[n-1]=(await imgBoxes(pdf,n)).filter(B=>!blankBox(c,sc,B))}catch(e){console.warn(e);ed.ims[n-1]=[]}
+try{const ib=await imgBoxes(pdf,n);(ed.imN||(ed.imN=[]))[n-1]=ib.n;ed.ims[n-1]=ib.filter(B=>!blankBox(c,sc,B))}catch(e){console.warn(e);ed.ims[n-1]=[]}
 if(!ed||ed.file!==f)return;drawLayer(n-1);
 }
 ed.scanN=ed.runs.filter(r=>!r.length).length;if(ed.scanN){renderTools();say(ed.runs.every(r=>!r.length)?'Đây là bản scan (ảnh chụp), chưa có lớp chữ. Bấm “Nhận diện chữ” trên thanh công cụ để sửa chữ trực tiếp. Lần đầu cần tải khoảng 10 MB dữ liệu nhận diện tiếng Việt.':Tf('Có {0} trang là bản scan. Bấm “Nhận diện chữ” để sửa chữ trên các trang đó.',ed.scanN))}
@@ -830,18 +830,56 @@ return{x0:(X0+sx0)/sc,x1:(X0+sx1+1)/sc,y0:(Y0+b0)/sc,y1:(Y0+b1+1)/sc,c:hex(r/n,g
 /* ảnh đã bị che trắng (vd. ảnh cũ trong bản đã sửa) thì không coi là ảnh nữa */
 function blankBox(c,sc,B){try{const x=Math.max(0,Math.floor(B.x*sc)),y=Math.max(0,Math.floor(B.y*sc)),w=Math.min(c.width-x,Math.ceil(B.w*sc)),h=Math.min(c.height-y,Math.ceil(B.h*sc));if(w<2||h<2)return false;const d=c.getContext('2d').getImageData(x,y,w,h).data;let ink=0,n=0;const st=Math.max(1,Math.floor(Math.sqrt(w*h/40000)));for(let j=0;j<h;j+=st)for(let i=0;i<w;i+=st){const k=(j*w+i)*4;n++;if(Math.min(d[k],d[k+1],d[k+2])<235)ink++}return ink/n<.004}catch(e){return false}}
 async function imgBoxes(pdf,n){
-const p=await pdf.getPage(n),v=p.getViewport({scale:1}),ol=await p.getOperatorList(),O=PJ.OPS,out=[],st=[];let m=[1,0,0,1,0,0];
+const p=await pdf.getPage(n),v=p.getViewport({scale:1}),ol=await p.getOperatorList(),O=PJ.OPS,out=[],st=[];let m=[1,0,0,1,0,0],dep=0,k0=0;
 const IM=new Set([O.paintImageXObject,O.paintInlineImageXObject,O.paintImageMaskXObject,O.paintJpegXObject].filter(x=>x!=null));
 for(let i=0;i<ol.fnArray.length;i++){const f=ol.fnArray[i],a=ol.argsArray[i];
 if(f===O.save)st.push(m.slice());else if(f===O.restore){if(st.length)m=st.pop()}
 else if(f===O.transform)m=PJ.Util.transform(m,a);
-else if(f===O.paintFormXObjectBegin){st.push(m.slice());if(a&&Array.isArray(a[0])&&a[0].length===6)m=PJ.Util.transform(m,a[0])}
-else if(f===O.paintFormXObjectEnd){if(st.length)m=st.pop()}
+else if(f===O.paintFormXObjectBegin){dep++;st.push(m.slice());if(a&&Array.isArray(a[0])&&a[0].length===6)m=PJ.Util.transform(m,a[0])}
+else if(f===O.paintFormXObjectEnd){dep--;if(st.length)m=st.pop()}
 else if(IM.has(f)){const t=PJ.Util.transform(v.transform,m),q=[[0,0],[1,0],[0,1],[1,1]].map(([u,w])=>[t[0]*u+t[2]*w+t[4],t[1]*u+t[3]*w+t[5]]),xs=q.map(z=>z[0]),ys=q.map(z=>z[1]);
 const x=Math.max(0,Math.min(...xs)),y=Math.max(0,Math.min(...ys)),w=Math.min(v.width,Math.max(...xs))-x,h=Math.min(v.height,Math.max(...ys))-y;
-if(w>6&&h>6&&w*h<v.width*v.height*.85&&!out.some(b=>Math.abs(b.x-x)<1&&Math.abs(b.y-y)<1&&Math.abs(b.w-w)<1))out.push({x,y,w,h})}}
-return out}
-function fixOf(R,ri){return{id:ed.nid++,t:'fix',r:ri,fk:R.fk,text:R.str,orig:R.str,x:R.x,y:R.yb,ox:R.x,oy:R.yb,w0:R.w,size:R.size,fam:R.fam,bold:R.bold,italic:R.italic,bold0:R.bold,italic0:R.italic,color:R.ink,bg:R.bg,wx:R.box.x,wy:R.box.y,ww:R.box.w,wh:R.box.h,ul:R.ul||null}}
+const k=dep===0?k0++:null,full=Math.min(...xs)>=-.5&&Math.min(...ys)>=-.5&&Math.max(...xs)<=v.width+.5&&Math.max(...ys)<=v.height+.5;
+if(w>6&&h>6&&w*h<v.width*v.height*.85&&!out.some(b=>Math.abs(b.x-x)<1&&Math.abs(b.y-y)<1&&Math.abs(b.w-w)<1))out.push({x,y,w,h,k,oid:(f===O.paintImageXObject||f===O.paintJpegXObject)&&typeof a[0]==='string'?a[0]:null,t:full?t:null})}}
+out.n=k0;imgPixAll(p,out);return out}
+/* điểm ảnh gốc của ảnh trong PDF (không lẫn chữ, đường kẻ phía dưới) */
+function imgPixAll(p,L){for(const B of L){if(!B.oid||!B.t||Math.abs(B.t[1])>.01||Math.abs(B.t[2])>.01)continue;const src=B.oid.startsWith('g_')?p.commonObjs:p.objs;
+  try{src.get(B.oid,o=>{try{B.cv=imgCanvas(o,B.t[0]<0,B.t[3]>0)}catch(e){}})}catch(e){}}}
+function imgCanvas(o,fx,fy){if(!o||!o.width||!o.height||o.width*o.height>16e6)return null;const c=document.createElement('canvas');c.width=o.width;c.height=o.height;const x=c.getContext('2d');
+  if(fx||fy){x.translate(fx?c.width:0,fy?c.height:0);x.scale(fx?-1:1,fy?-1:1)}
+  if(o.bitmap)x.drawImage(o.bitmap,0,0);
+  else if(o.data){const t=document.createElement('canvas');t.width=o.width;t.height=o.height;const tx=t.getContext('2d'),id=tx.createImageData(o.width,o.height),D=id.data,S=o.data,N=o.width*o.height;
+    if(o.kind===3)D.set(S.subarray(0,N*4));else if(o.kind===2){for(let i=0,j=0;i<N;i++,j+=3){D[i*4]=S[j];D[i*4+1]=S[j+1];D[i*4+2]=S[j+2];D[i*4+3]=255}}
+    else if(o.kind===1){const rb=(o.width+7)>>3;for(let y=0;y<o.height;y++)for(let X=0;X<o.width;X++){const b=(S[y*rb+(X>>3)]>>(7-(X&7)))&1,v=b?255:0,i=(y*o.width+X)*4;D[i]=D[i+1]=D[i+2]=v;D[i+3]=255}}
+    else return null;tx.putImageData(id,0,0);x.drawImage(t,0,0)}
+  else return null;
+  clearWhite(c);return c}
+/* xoá hẳn lệnh vẽ ảnh thứ k (cấp trang) khỏi nội dung trang PDF */
+function csScan(b){const out=[],n=b.length,ws=c=>c===32||c===10||c===13||c===9||c===12||c===0,dl=c=>ws(c)||c===40||c===41||c===60||c===62||c===91||c===93||c===123||c===125||c===47||c===37;let i=0,nm=null,ns=-1;
+  while(i<n){const c=b[i];if(ws(c)){i++;continue}
+    if(c===37){while(i<n&&b[i]!==10&&b[i]!==13)i++;continue}
+    if(c===40){let d=1;i++;while(i<n&&d){if(b[i]===92){i+=2;continue}if(b[i]===40)d++;else if(b[i]===41)d--;i++}nm=null;continue}
+    if(c===60){if(b[i+1]===60){i+=2;continue}while(i<n&&b[i]!==62)i++;i++;nm=null;continue}
+    if(c===62||c===91||c===93||c===123||c===125){i++;continue}
+    if(c===47){const s0=i;i++;while(i<n&&!dl(b[i]))i++;nm=new TextDecoder('latin1').decode(b.subarray(s0+1,i));ns=s0;continue}
+    const s0=i;while(i<n&&!dl(b[i]))i++;if(i===s0){i++;continue}const L=i-s0;
+    if(L===2&&b[s0]===68&&b[s0+1]===111&&nm!=null)out.push({t:'do',name:nm,s:ns,e:i});
+    else if(L===2&&b[s0]===66&&b[s0+1]===73){let j=i;while(j<n-2&&!(b[j]===73&&b[j+1]===68&&ws(b[j-1])&&ws(b[j+2])))j++;j+=3;while(j<n-1&&!(ws(b[j-1])&&b[j]===69&&b[j+1]===73&&(j+2>=n||dl(b[j+2]))))j++;i=Math.min(n,j+2);out.push({t:'bi',s:s0,e:i})}
+    nm=null}
+  return out}
+function rmImgs(d,pg,ks,N){const L=PDFLib,ctx=d.context,PN=x=>L.PDFName.of(x);
+  let nd=pg.node,res=null;while(nd&&!res){const r=nd.get(PN('Resources'));res=r&&ctx.lookup(r);if(!res){const pr=nd.get(PN('Parent'));nd=pr&&ctx.lookup(pr)}}
+  const xr=res&&res.get(PN('XObject')),XO=xr&&ctx.lookup(xr);
+  const isImg=nm=>{try{const r=XO&&XO.get(PN(nm)),o=r&&ctx.lookup(r),st=o&&o.dict&&o.dict.get(PN('Subtype'));return!!st&&st.toString()==='/Image'}catch(e){return false}};
+  const C=pg.node.get(PN('Contents'));if(!C)return false;const co=ctx.lookup(C),arr=co instanceof L.PDFArray,refs=arr?co.asArray():[C];
+  const S=refs.map(r=>{const o=r instanceof L.PDFRef?ctx.lookup(r):r;return{r,b:o instanceof L.PDFRawStream?L.decodePDFRawStream(o).decode():null}});
+  if(S.some(x=>!x.b))return false;
+  const ops=[];S.forEach((x,si)=>{for(const o of csScan(x.b))if(o.t==='bi'||isImg(o.name))ops.push(Object.assign(o,{si}))});
+  if(ops.length!==N)return false;
+  const ch=new Set();for(const k of ks){const o=ops[k];if(!o)return false;if(!ch.has(o.si)){S[o.si].b=new Uint8Array(S[o.si].b);ch.add(o.si)}S[o.si].b.fill(32,o.s,o.e)}
+  for(const si of ch){const x=S[si],nr=ctx.register(ctx.flateStream(x.b));if(arr)co.set(si,nr);else pg.node.set(PN('Contents'),nr)}
+  return true}
+function fixOf(R,ri){return{id:ed.nid++,t:'fix',r:ri,fk:R.fk,text:R.str,orig:R.str,x:R.x,y:R.yb,ox:R.x,oy:R.yb,w0:R.w,size:R.size,size0:R.size,color0:R.ink,fam:R.fam,bold:R.bold,italic:R.italic,bold0:R.bold,italic0:R.italic,color:R.ink,bg:R.bg,wx:R.box.x,wy:R.box.y,ww:R.box.w,wh:R.box.h,ul:R.ul||null}}
 function runFree(pi,ri){const n=[...ed.runs[pi][ri].str].length,f=new Array(n).fill(true);for(const a of ed.items[pi])if(a.t==='fix'&&a.rs){for(const s of a.rs)if(s.ri===ri)for(let k=s.c0;k<s.c1;k++)f[k]=false}else if(a.t==='fix'&&a.r===ri){if(a.part)for(let k=a.c0;k<a.c1;k++)f[k]=false;else f.fill(false)}return f}
 function segItem(pi,ri,c0,c1){const Rn=ed.runs[pi][ri],ch=[...Rn.str];while(c0<c1&&/\s/.test(ch[c0]))c0++;while(c1>c0&&/\s/.test(ch[c1-1]))c1--;if(c1<=c0)return null;return c0===0&&c1===ch.length?fixOf(Rn,ri):fixPart(Rn,ri,c0,c1,charXs(Rn),ch)}
 function mergeSegs(l){const f=l[0],a=fixOf(f.Rn,f.ri);let t='';
@@ -853,12 +891,13 @@ function fixPart(Rn,ri,c0,c1,cx,ch){const a=fixOf(Rn,ri),x0=Rn.x+cx[c0],x1=Rn.x+
 Object.assign(a,{text:t,orig:t,x:x0,ox:x0,w0:x1-x0,wx:x0-.3,ww:x1-x0+.6,part:1,c0,c1});
 if(a.ul){const U=a.ul;a.ul=U.x1>x0&&U.x0<x1?Object.assign({},U,{x0:Math.max(U.x0,x0),x1:Math.min(U.x1,x1)}):null}return a}
 function openImMenu(pi,i){const q=ed.imMenu;ed.imMenu={pi,i};if(q&&q.pi!==pi)drawLayer(q.pi);drawLayer(pi);say(T('Đã chọn ảnh. Kéo để di chuyển, kéo chấm đỏ ở góc để đổi cỡ, Delete để xoá, Ctrl+C để sao chép.'))}
-function cropImS(pi,i,B){const cv=$('#pc'+pi);if(!cv)return null;const sc=ed.sc[pi]||cv.width/ed.sizes[pi][0],c=document.createElement('canvas');c.width=Math.max(1,Math.round(B.w*sc));c.height=Math.max(1,Math.round(B.h*sc));c.getContext('2d').drawImage(cv,B.x*sc,B.y*sc,B.w*sc,B.h*sc,0,0,c.width,c.height);clearWhite(c);
-const src=c.toDataURL('image/png'),im=new Image();im.src=src;im.decode().catch(()=>{});const key='i'+(ed.nid++);ed.imgs[key]={src,el:im};
-ed.items[pi].push({id:ed.nid++,t:'rect',k:'wo',x:B.x-.5,y:B.y-.5,w:B.w+1,h:B.h+1,color:'#ffffff',lw:0,im:i});const a={id:ed.nid++,t:'img',img:key,x:B.x,y:B.y,w:B.w,h:B.h};ed.items[pi].push(a);return a}
-async function cropIm(pi,i,B){const cv=$('#pc'+pi);if(!cv)return null;const sc=ed.sc[pi]||cv.width/ed.sizes[pi][0],c=document.createElement('canvas');c.width=Math.max(1,Math.round(B.w*sc));c.height=Math.max(1,Math.round(B.h*sc));c.getContext('2d').drawImage(cv,B.x*sc,B.y*sc,B.w*sc,B.h*sc,0,0,c.width,c.height);clearWhite(c);
+function cropImS(pi,i,B){const cv=$('#pc'+pi);if(!cv)return null;let src;if(B.cv)src=B.cv.toDataURL('image/png');else{const sc=ed.sc[pi]||cv.width/ed.sizes[pi][0],c=document.createElement('canvas');c.width=Math.max(1,Math.round(B.w*sc));c.height=Math.max(1,Math.round(B.h*sc));c.getContext('2d').drawImage(cv,B.x*sc,B.y*sc,B.w*sc,B.h*sc,0,0,c.width,c.height);clearWhite(c);src=c.toDataURL('image/png')}
+const im=new Image();im.src=src;im.decode().catch(()=>{});const key='i'+(ed.nid++);ed.imgs[key]={src,el:im};
+ed.items[pi].push(covOf(pi,i,B));const a={id:ed.nid++,t:'img',img:key,x:B.x,y:B.y,w:B.w,h:B.h};ed.items[pi].push(a);queuePage(pi);return a}
+function covOf(pi,i,B){const o={id:ed.nid++,t:'rect',k:'wo',x:B.x-.5,y:B.y-.5,w:B.w+1,h:B.h+1,color:'#ffffff',lw:0,im:i};if(B.k!=null&&ed.imN&&ed.imN[pi]!=null)o.rm=B.k;return o}
+async function cropIm(pi,i,B){if(B.cv){const a=cropImS(pi,i,B);return a?a.id:null}const cv=$('#pc'+pi);if(!cv)return null;const sc=ed.sc[pi]||cv.width/ed.sizes[pi][0],c=document.createElement('canvas');c.width=Math.max(1,Math.round(B.w*sc));c.height=Math.max(1,Math.round(B.h*sc));c.getContext('2d').drawImage(cv,B.x*sc,B.y*sc,B.w*sc,B.h*sc,0,0,c.width,c.height);clearWhite(c);
 const src=c.toDataURL('image/png'),im=new Image();im.src=src;try{await im.decode()}catch(e){return null}const key='i'+(ed.nid++);ed.imgs[key]={src,el:im};
-ed.items[pi].push({id:ed.nid++,t:'rect',k:'wo',x:B.x-.5,y:B.y-.5,w:B.w+1,h:B.h+1,color:'#ffffff',lw:0,im:i});const a={id:ed.nid++,t:'img',img:key,x:B.x,y:B.y,w:B.w,h:B.h};ed.items[pi].push(a);return a.id}
+ed.items[pi].push(covOf(pi,i,B));const a={id:ed.nid++,t:'img',img:key,x:B.x,y:B.y,w:B.w,h:B.h};ed.items[pi].push(a);queuePage(pi);return a.id}
 function mqDraw(o){const[W,H]=ed.sizes[o.pi];let m=o.L.querySelector('.mq');if(!m){m=document.createElement('div');m.className='mq';o.L.appendChild(m)}const x=Math.min(o.p0.x,o.p1.x),y=Math.min(o.p0.y,o.p1.y);m.style.cssText=`left:${x/W*100}%;top:${y/H*100}%;width:${Math.abs(o.p1.x-o.p0.x)/W*100}%;height:${Math.abs(o.p1.y-o.p0.y)/H*100}%`}
 async function mqGroup(pi,R){
 const L=document.querySelector(`.layer[data-p="${pi}"]`);if(!L)return;const[W,H]=ed.sizes[pi],lr=L.getBoundingClientRect();
@@ -895,8 +934,8 @@ if(a.t==='fix')queuePage(pi);updFmt();
 async function imAct(pi,act){
 const M=ed.imMenu;ed.imMenu=null;const B=M&&M.pi===pi&&ed.ims[pi]&&ed.ims[pi][M.i];if(!B){drawLayer(pi);return}
 if(act==='copy'){drawLayer(pi);const src=cropSrc(pi,B);if(src)await clipSet({src,w:B.w,h:B.h,pi,x:B.x,y:B.y});return}
-const wo={id:0,t:'rect',k:'wo',x:B.x-.5,y:B.y-.5,w:B.w+1,h:B.h+1,color:'#ffffff',lw:0,im:M.i};
-if(act==='del'){snap();wo.id=ed.nid++;ed.items[pi].push(wo);drawLayer(pi);say(T('Đã xoá ảnh. Bấm Hoàn tác nếu muốn lấy lại.'));return}
+const wo=covOf(pi,M.i,B);ed.nid--;wo.id=0;
+if(act==='del'){snap();wo.id=ed.nid++;ed.items[pi].push(wo);drawLayer(pi);queuePage(pi);say(T('Đã xoá ảnh. Bấm Hoàn tác nếu muốn lấy lại.'));return}
 let src;
 if(act==='move'){snap();const id=await cropIm(pi,M.i,B);if(id==null){ed.hist.pop();updUndo();drawLayer(pi);return}edMode();ed.sel=id;drawAll();say(T('Ảnh đã được tách ra. Kéo để di chuyển, kéo chấm đỏ ở góc để đổi cỡ, phím Delete để xoá.'));return}
 else{const f=await new Promise(r=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>r(i.files[0]||null);i.oncancel=()=>r(null);i.click()});if(!f){drawLayer(pi);return}
@@ -1078,7 +1117,7 @@ if(a.t==='text')return`<div class="an tx${s}" data-id="${a.id}" style="${pos};co
 const sz=`;width:${a.w/W*100}%;height:${a.h/H*100}%`,hd=s&&a.g==null?'<i class="h"></i>':'';
 if(a.t==='img')return`<div class="an im${s}" data-id="${a.id}" style="${pos}${sz}"><img src="${ed.imgs[a.img].src}" alt="" draggable="false">${hd}</div>`;
 const st=a.k==='rd'?'background:#000':a.k==='hl'?`background:${a.color};mix-blend-mode:multiply`:a.k==='wo'?'background:#fff':`border:calc(var(--k,1)*${a.lw}px) solid ${a.color}`;
-if(a.k==='wo'&&a.im!=null)return`<div class="an r cov" style="${pos}${sz};${st};pointer-events:none"></div>`;
+if(a.k==='wo'&&a.im!=null)return a.rm!=null&&ed.baked.has(pi)&&!ed.stale[pi]?'':`<div class="an r cov" style="${pos}${sz};${st};pointer-events:none"></div>`;
 return`<div class="an r${s}" data-id="${a.id}" style="${pos}${sz};${st}">${hd}</div>`;
 }).join('');
 }
@@ -1190,18 +1229,22 @@ if(/^data:image\/png/i.test(src))im=await d.embedPng(src);else if(/^data:image\/
 else{const e=ed.imgs[a.img].el,c=document.createElement('canvas');c.width=e.naturalWidth;c.height=e.naturalHeight;c.getContext('2d').drawImage(e,0,0);im=await d.embedPng(await cbytes(c))}
 return cache[a.img]=im;
 }
+/* mục chữ chưa đổi gì (vd. chỉ được gom nhóm rồi để nguyên) thì giữ nguyên bản gốc, không ghi đè */
+const fixSame=a=>a.size0!=null&&a.text===a.orig&&a.x===a.ox&&a.y===a.oy&&a.size===a.size0&&a.color===a.color0&&!a.sty&&!!a.bold===!!a.bold0&&!!a.italic===!!a.italic0&&!a.ul2&&!a.noUl;
 async function buildEdited(preview,only){
 const d=await PDFLib.PDFDocument.load(ed.buf.slice(0),{ignoreEncryption:true}),pages=d.getPages(),fc={},ic={};
-const used=ed.items.map((l,i)=>(only?only.includes(i):true)&&l.some(a=>!preview||a.t==='fix')?i:-1).filter(i=>i>=0);
+const used=ed.items.map((l,i)=>(only?only.includes(i):true)&&l.some(a=>!preview||a.t==='fix'||a.rm!=null)?i:-1).filter(i=>i>=0);
 for(let k=0;k<used.length;k++){
 const pi=used[k];if(!preview)P(k,used.length,'Đang ghi trang');
 const pg=pages[pi],[W,H]=ed.sizes[pi],b=(pg.getCropBox&&pg.getCropBox())||Object.assign({x:0,y:0},pg.getSize());
 const r=((pg.getRotation().angle%360)+360)%360,rot=PDFLib.degrees(r);
 const mp=(X,Yd)=>{const Y=H-Yd;let x=X,y=Y;if(r===90){x=b.width-Y;y=X}else if(r===180){x=b.width-X;y=b.height-Y}else if(r===270){x=Y;y=b.height-X}return{x:x+b.x,y:y+b.y}};
 const rect=(x,y,w,h,o)=>{if(w<=0||h<=0)return;const p=mp(x,y+h);pg.drawRectangle(Object.assign({x:p.x,y:p.y,width:w,height:h,rotate:rot,borderWidth:0},o))};
-const ras=[];
+const ras=[],rks=ed.items[pi].filter(a=>a.t==='rect'&&a.k==='wo'&&a.rm!=null).map(a=>a.rm);let rmOk=false;
+if(rks.length){try{rmOk=rmImgs(d,pg,rks,ed.imN[pi])}catch(e){console.warn('rmImgs',e)}}
 for(const a of ed.items[pi]){
-if(preview&&a.t!=='fix')continue;
+if(rmOk&&a.t==='rect'&&a.k==='wo'&&a.rm!=null)continue;
+if(preview&&a.t!=='fix'&&!(a.t==='rect'&&a.k==='wo'&&a.rm!=null))continue;
 if(a.t==='rect'){
 if(a.k==='box')rect(a.x+a.lw/2,a.y+a.lw/2,a.w-a.lw,a.h-a.lw,{borderColor:rgbH(a.color),borderWidth:a.lw});
 else rect(a.x,a.y,a.w,a.h,a.k==='hl'?{color:rgbH(a.color),blendMode:PDFLib.BlendMode.Multiply}:{color:rgbH('#ffffff')});
@@ -1211,6 +1254,7 @@ pg.drawSvgPath(pathD(a.pts),o);
 }else if(a.t==='img'){
 const im=await embImg(d,a,ic),p=mp(a.x,a.y+a.h);pg.drawImage(im,{x:p.x,y:p.y,width:a.w,height:a.h,rotate:rot});
 }else if(a.t==='fix'){
+if(fixSame(a))continue;
 rect(a.wx,a.wy,a.ww,a.wh,{color:rgbH(a.bg)});const U=a.ul;if(U)rect(U.x0-.6,U.y0-.6,U.x1-U.x0+1.2,U.y1-U.y0+1.2,{color:rgbH(a.bg)});if(!a.text)continue;
 const p=mp(a.x,a.y),moved=a.x!==a.ox||a.y!==a.oy;
 const F=a.fk&&ed.fonts[a.fk],codes=a.sty?null:origCodes(F,a.text);let tw=null;
@@ -1242,7 +1286,7 @@ return[await pdfOut(await buildEdited(false),base(fs[0])+'_da-sua.pdf')];
 }
 let pT=null;const pend=new Set();
 function queuePage(pi){pend.add(pi);ed.ver[pi]=(ed.ver[pi]||0)+1;clearTimeout(pT);pT=setTimeout(flushPreview,90)}
-function syncAll(){if(!ed)return;ed.items.forEach((l,pi)=>{if(l.some(a=>a.t==='fix')||ed.baked.has(pi)){pend.add(pi);ed.ver[pi]=(ed.ver[pi]||0)+1;ed.stale[pi]=true}});clearTimeout(pT);pT=setTimeout(flushPreview,200);drawAll()}
+function syncAll(){if(!ed)return;ed.items.forEach((l,pi)=>{if(l.some(a=>a.t==='fix'||a.rm!=null)||ed.baked.has(pi)){pend.add(pi);ed.ver[pi]=(ed.ver[pi]||0)+1;ed.stale[pi]=true}});clearTimeout(pT);pT=setTimeout(flushPreview,200);drawAll()}
 let flushing=false;
 async function flushPreview(){
 if(flushing)return;const f=ed&&ed.file;if(!f)return;flushing=true;
@@ -1250,7 +1294,7 @@ try{
 while(pend.size&&ed&&ed.file===f){
 const pi=[...pend][0];pend.delete(pi);const v=ed.ver[pi];
 try{
-const has=ed.items[pi].some(a=>a.t==='fix'),bytes=has?await (await buildEdited(true,[pi])).save():new Uint8Array(ed.buf.slice(0));
+const has=ed.items[pi].some(a=>a.t==='fix'||a.rm!=null),bytes=has?await (await buildEdited(true,[pi])).save():new Uint8Array(ed.buf.slice(0));
 const task=PJ.getDocument({isEvalSupported:false,data:bytes}),pdf=await task.promise,{c}=await renderPage(pdf,pi+1,ed.sc[pi]||2);try{task.destroy()}catch(_){}
 if(!ed||ed.file!==f)return;
 const now=$('#pc'+pi);if(now){c.id=now.id;c.className='pcv';now.replaceWith(c)}
@@ -1302,7 +1346,7 @@ if(e.target.classList.contains('ih')&&ed.imMenu&&ed.imMenu.pi===pi){e.preventDef
 const isl=e.target.closest('.isel');if(isl&&ed.imMenu&&ed.imMenu.pi===pi){e.preventDefault();op={k:'irq',pi,L,p0:p,i:ed.imMenu.i,a:null};try{L.setPointerCapture(e.pointerId)}catch(_){}return}
 const ir=e.target.closest('.irun');if(ir&&ed.mode==='fix'&&!run){e.preventDefault();op={k:'irq',pi,L,p0:p,i:+ir.dataset.im,a:null};try{L.setPointerCapture(e.pointerId)}catch(_){}return}
 if(ed.imMenu){const q=ed.imMenu.pi;ed.imMenu=null;drawLayer(q)}}
-if(run&&ed.mode==='fix'){e.preventDefault();op={k:'rq',pi,L,p0:p,ri:+run.dataset.r,a:null};try{L.setPointerCapture(e.pointerId)}catch(_){}return}
+if(run&&ed.mode==='fix'){e.preventDefault();const uI=new Set(ed.items[pi].filter(a=>a.im!=null).map(a=>a.im));let imh=null;(ed.ims[pi]||[]).forEach((B,i)=>{if(!uI.has(i)&&p.x>=B.x&&p.x<=B.x+B.w&&p.y>=B.y&&p.y<=B.y+B.h)imh=i});op={k:'rq',pi,L,p0:p,ri:+run.dataset.r,a:null,imh};try{L.setPointerCapture(e.pointerId)}catch(_){}return}
 if(run&&ed.mode==='hl'){e.preventDefault();const ri=+run.dataset.r;if(!ed.runs[pi][ri])return;snap();const a0={r:ri,c:charAt(pi,ri,p.x)};op={k:'hls',pi,L,a0,a1:a0,ids:[],moved:false};try{L.setPointerCapture(e.pointerId)}catch(_){}return}
 if(run&&ed.mode==='rdl'){e.preventDefault();const R=ed.runs[pi][+run.dataset.r];if(!R)return;snap();ed.items[pi].push({id:ed.nid++,t:'rect',k:'rd',x:R.box.x-1,y:R.box.y-1,w:R.box.w+2,h:R.box.h+2,color:'#000000',lw:0});drawLayer(pi);return}
 if(e.target.classList.contains('h')&&ed.sel!=null){const f=findItem(ed.sel);if(!f)return;snap();op={k:'rs',a:f[2],p0:p,w0:f[2].w,h0:f[2].h}}
@@ -1325,6 +1369,7 @@ op.pi=pi;op.L=L;e.preventDefault();try{L.setPointerCapture(e.pointerId)}catch(_)
 });
 $('#flist').addEventListener('pointermove',e=>{
 if(op&&ed&&op.k==='hls'){const h=hitRun(op.pi,toPt(e,op.L,op.pi));if(h&&(h.r!==op.a1.r||h.c!==op.a1.c)){op.a1=h;op.moved=true;hlApply(op)}return}
+if(op&&ed&&op.k==='rq'&&op.imh!=null){const p=toPt(e,op.L,op.pi);if(Math.hypot(p.x-op.p0.x,p.y-op.p0.y)>=4){op.k='irq';op.i=op.imh}}
 if(op&&ed&&op.k==='irq'){const p=toPt(e,op.L,op.pi);if(Math.hypot(p.x-op.p0.x,p.y-op.p0.y)<3)return;const B=ed.ims[op.pi]&&ed.ims[op.pi][op.i];if(ed.imMenu&&ed.imMenu.pi===op.pi)ed.imMenu=null;snap();const a=B&&cropImS(op.pi,op.i,B);if(!a){ed.hist.pop();updUndo();op=null;return}ed.sel=a.id;op={k:'mv',a,p0:op.p0,moved:true,pi:op.pi,L:op.L,lift:1,mem:[{b:a,x0:a.x,y0:a.y,pts0:null}],fx:false};}
 if(op&&ed&&(op.k==='rq'||op.k==='mq')){const p=toPt(e,op.L,op.pi);if(op.k!=='mq'){if(Math.hypot(p.x-op.p0.x,p.y-op.p0.y)<4)return;op.k='mq'}op.p1=p;mqDraw(op);return}
 if(!op||!ed)return;const p=toPt(e,op.L,op.pi),a=op.a,dx=p.x-op.p0.x,dy=p.y-op.p0.y;
