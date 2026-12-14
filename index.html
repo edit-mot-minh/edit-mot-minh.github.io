@@ -893,14 +893,14 @@ if(act==='copy'){drawLayer(pi);const src=cropSrc(pi,B);if(src)await clipSet({src
 const wo={id:0,t:'rect',k:'wo',x:B.x-.5,y:B.y-.5,w:B.w+1,h:B.h+1,color:'#ffffff',lw:0,im:M.i};
 if(act==='del'){snap();wo.id=ed.nid++;ed.items[pi].push(wo);drawLayer(pi);say(T('Đã xoá ảnh. Bấm Hoàn tác nếu muốn lấy lại.'));return}
 let src;
-if(act==='move'){snap();const id=await cropIm(pi,M.i,B);if(id==null){ed.hist.pop();updUndo();drawLayer(pi);return}setMode('select');ed.sel=id;drawAll();say(T('Ảnh đã được tách ra. Kéo để di chuyển, kéo chấm đỏ ở góc để đổi cỡ, phím Delete để xoá.'));return}
+if(act==='move'){snap();const id=await cropIm(pi,M.i,B);if(id==null){ed.hist.pop();updUndo();drawLayer(pi);return}edMode();ed.sel=id;drawAll();say(T('Ảnh đã được tách ra. Kéo để di chuyển, kéo chấm đỏ ở góc để đổi cỡ, phím Delete để xoá.'));return}
 else{const f=await new Promise(r=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>r(i.files[0]||null);i.oncancel=()=>r(null);i.click()});if(!f){drawLayer(pi);return}
 src=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)})}
 const im=new Image();im.src=src;try{await im.decode()}catch(e){say('Không đọc được ảnh này. Hãy dùng JPG hoặc PNG.',1);drawLayer(pi);return}
 if(!ed)return;const key='i'+(ed.nid++);ed.imgs[key]={src,el:im};
 let w=B.w,h=B.h;if(act==='rep'){const r=Math.min(B.w/im.naturalWidth,B.h/im.naturalHeight);w=im.naturalWidth*r;h=im.naturalHeight*r}
 snap();wo.id=ed.nid++;ed.items[pi].push(wo);const a={id:ed.nid++,t:'img',img:key,x:B.x+(B.w-w)/2,y:B.y+(B.h-h)/2,w,h};ed.items[pi].push(a);
-setMode('select');ed.sel=a.id;drawAll();say(T(act==='rep'?'Đã thay ảnh. Kéo để di chuyển, kéo chấm đỏ ở góc để đổi cỡ.':'Ảnh đã được tách ra. Kéo để di chuyển, kéo chấm đỏ ở góc để đổi cỡ, phím Delete để xoá.'));
+edMode();ed.sel=a.id;drawAll();say(T(act==='rep'?'Đã thay ảnh. Kéo để di chuyển, kéo chấm đỏ ở góc để đổi cỡ.':'Ảnh đã được tách ra. Kéo để di chuyển, kéo chấm đỏ ở góc để đổi cỡ, phím Delete để xoá.'));
 }
 async function getRuns(pdf,n,cv,sc){
 const p=await pdf.getPage(n),v=p.getViewport({scale:1}),tc=await p.getTextContent(),out=[];
@@ -1082,6 +1082,7 @@ function snap(){ed.hist.push(JSON.stringify(ed.items));if(ed.hist.length>80)ed.h
 function updUndo(){if(ed&&ed.hist&&ed.hist.length)schedCopy();const b=$('#wtools [data-ea="undo"]');if(b){const off=!(ed&&ed.hist&&ed.hist.length);b.disabled=off;b.title=off?T('Chưa có thao tác nào để hoàn tác'):T('Hoàn tác (Ctrl+Z)')}}
 function undo(){commitText();if(!ed.hist.length){say('Không còn thao tác nào để hoàn tác.');updUndo();return}ed.items=JSON.parse(ed.hist.pop());ed.sel=null;drawAll();syncAll();updUndo()}
 function delSel(){if(ed.sel==null)return;const f=findItem(ed.sel);if(!f)return;if(f[2].g!=null){const g=f[2].g;snap();const L=ed.items[f[0]];for(let i=L.length-1;i>=0;i--){const b=L[i];if(b.g!==g)continue;if(b.t==='fix'){b.text='';delete b.g}else L.splice(i,1)}ed.sel=null;drawLayer(f[0]);syncAll();say(T('Đã xoá nhóm. Bấm Hoàn tác nếu muốn lấy lại.'));return}snap();ed.items[f[0]].splice(f[1],1);ed.sel=null;drawLayer(f[0]);if(f[2].t==='fix')syncAll()}
+function edMode(){if(ed.kind==='redact'){if(ed.mode!=='select')setMode('select')}else if(ed.mode!=='fix')setMode('fix')}
 function setMode(m){
 if(m==='img'){openSig();return}
 commitText();ed.mode=m;const w=$('#ed');if(w)w.className='ed m-'+m;
@@ -1110,7 +1111,7 @@ const key='i'+(ed.nid++);ed.imgs[key]={src,el:im};
 const pi=at&&ed.sizes[at.pi]?at.pi:visiblePage(),[W,H]=ed.sizes[pi],w=Math.min(W*.4,im.naturalWidth*.75),h=w*im.naturalHeight/im.naturalWidth;
 const cx=at?Math.max(w/2,Math.min(W-w/2,at.x)):W/2,cy=at?Math.max(h/2,Math.min(H-h/2,at.y)):H/2;
 snap();const a={id:ed.nid++,t:'img',img:key,x:cx-w/2,y:cy-h/2,w,h};ed.items[pi].push(a);
-setMode('select');ed.sel=a.id;drawAll();say(Tf('Đã chèn ảnh vào trang {0}. Kéo để di chuyển, kéo chấm đỏ ở góc để đổi cỡ.',pi+1));
+edMode();ed.sel=a.id;drawAll();say(Tf('Đã chèn ảnh vào trang {0}. Kéo để di chuyển, kéo chấm đỏ ở góc để đổi cỡ.',pi+1));
 }
 const toPt=(e,L,pi)=>{const r=L.getBoundingClientRect(),[W,H]=ed.sizes[pi];return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H}};
 async function drawItem(x,a){
@@ -1770,7 +1771,7 @@ async function clipPaste(){const C=CLIPI;if(!C||!ed)return;
   else{pi=visiblePage();x=C.x;y=C.y;if(pi===C.pi){C.n++;x+=12*C.n;y+=12*C.n}}
   const[W,H]=ed.sizes[pi];x=Math.max(0,Math.min(W-w,x));y=Math.max(0,Math.min(H-h,y));
   snap();const a={id:ed.nid++,t:'img',img:key,x,y,w,h};ed.items[pi].push(a);
-  setMode('select');ed.sel=a.id;drawAll();say(Tf('Đã dán ảnh vào trang {0}. Kéo để di chuyển, kéo chấm đỏ ở góc để đổi cỡ.',pi+1));flash(200)}
+  edMode();ed.sel=a.id;drawAll();say(Tf('Đã dán ảnh vào trang {0}. Kéo để di chuyển, kéo chấm đỏ ở góc để đổi cỡ.',pi+1));flash(200)}
 document.addEventListener('paste',e=>{
   if(!ed||!isEd()||ed.kind==='redact')return;const cd=e.clipboardData;if(!cd)return;
   {const tg=e.target,typing=tg&&(tg.isContentEditable||/INPUT|TEXTAREA/.test(tg.tagName)),tx=cd.getData('text/plain')||'';
