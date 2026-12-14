@@ -851,7 +851,7 @@ function fixPart(Rn,ri,c0,c1,cx,ch){const a=fixOf(Rn,ri),x0=Rn.x+cx[c0],x1=Rn.x+
 Object.assign(a,{text:t,orig:t,x:x0,ox:x0,w0:x1-x0,wx:x0-.3,ww:x1-x0+.6,part:1,c0,c1});
 if(a.ul){const U=a.ul;a.ul=U.x1>x0&&U.x0<x1?Object.assign({},U,{x0:Math.max(U.x0,x0),x1:Math.min(U.x1,x1)}):null}return a}
 function openImMenu(pi,i){const q=ed.imMenu;ed.imMenu={pi,i};if(q&&q.pi!==pi)drawLayer(q.pi);drawLayer(pi);say(T('Đây là hình ảnh (logo, hình vẽ), không phải chữ nên không sửa chữ trực tiếp được. Chọn: di chuyển / đổi cỡ, thay ảnh khác hoặc xoá ảnh.'))}
-async function cropIm(pi,i,B){const cv=$('#pc'+pi);if(!cv)return null;const sc=ed.sc[pi]||cv.width/ed.sizes[pi][0],c=document.createElement('canvas');c.width=Math.max(1,Math.round(B.w*sc));c.height=Math.max(1,Math.round(B.h*sc));c.getContext('2d').drawImage(cv,B.x*sc,B.y*sc,B.w*sc,B.h*sc,0,0,c.width,c.height);
+async function cropIm(pi,i,B){const cv=$('#pc'+pi);if(!cv)return null;const sc=ed.sc[pi]||cv.width/ed.sizes[pi][0],c=document.createElement('canvas');c.width=Math.max(1,Math.round(B.w*sc));c.height=Math.max(1,Math.round(B.h*sc));c.getContext('2d').drawImage(cv,B.x*sc,B.y*sc,B.w*sc,B.h*sc,0,0,c.width,c.height);clearWhite(c);
 const src=c.toDataURL('image/png'),im=new Image();im.src=src;try{await im.decode()}catch(e){return null}const key='i'+(ed.nid++);ed.imgs[key]={src,el:im};
 ed.items[pi].push({id:ed.nid++,t:'rect',k:'wo',x:B.x-.5,y:B.y-.5,w:B.w+1,h:B.h+1,color:'#ffffff',lw:0,im:i});const a={id:ed.nid++,t:'img',img:key,x:B.x,y:B.y,w:B.w,h:B.h};ed.items[pi].push(a);return a.id}
 function mqDraw(o){const[W,H]=ed.sizes[o.pi];let m=o.L.querySelector('.mq');if(!m){m=document.createElement('div');m.className='mq';o.L.appendChild(m)}const x=Math.min(o.p0.x,o.p1.x),y=Math.min(o.p0.y,o.p1.y);m.style.cssText=`left:${x/W*100}%;top:${y/H*100}%;width:${Math.abs(o.p1.x-o.p0.x)/W*100}%;height:${Math.abs(o.p1.y-o.p0.y)/H*100}%`}
@@ -1073,6 +1073,7 @@ if(a.t==='text')return`<div class="an tx${s}" data-id="${a.id}" style="${pos};co
 const sz=`;width:${a.w/W*100}%;height:${a.h/H*100}%`,hd=s&&a.g==null?'<i class="h"></i>':'';
 if(a.t==='img')return`<div class="an im${s}" data-id="${a.id}" style="${pos}${sz}"><img src="${ed.imgs[a.img].src}" alt="" draggable="false">${hd}</div>`;
 const st=a.k==='rd'?'background:#000':a.k==='hl'?`background:${a.color};mix-blend-mode:multiply`:a.k==='wo'?'background:#fff':`border:calc(var(--k,1)*${a.lw}px) solid ${a.color}`;
+if(a.k==='wo'&&a.im!=null)return`<div class="an r cov" style="${pos}${sz};${st};pointer-events:none"></div>`;
 return`<div class="an r${s}" data-id="${a.id}" style="${pos}${sz};${st}">${hd}</div>`;
 }).join('');
 }
@@ -1749,7 +1750,8 @@ let lastPt=null;
 document.addEventListener('pointermove',e=>{if(!ed)return;const L=e.target.closest&&e.target.closest('.layer');if(L){const pi=+L.dataset.p;lastPt=Object.assign(toPt(e,L,pi),{pi})}else if(!e.target.closest||!e.target.closest('#flist'))lastPt=null},{passive:true});
 /* sao chép / dán ảnh trong trình sửa: giữ đúng cỡ, dán được sang trang khác, file khác và ra ngoài (Word, Zalo…) */
 let CLIPI=null,clipQ=null;const CLIPM='EPA-IMG:';
-function cropSrc(pi,B){const cv=$('#pc'+pi);if(!cv)return null;const sc=ed.sc[pi]||cv.width/ed.sizes[pi][0],c=document.createElement('canvas');c.width=Math.max(1,Math.round(B.w*sc));c.height=Math.max(1,Math.round(B.h*sc));c.getContext('2d').drawImage(cv,B.x*sc,B.y*sc,B.w*sc,B.h*sc,0,0,c.width,c.height);return c.toDataURL('image/png')}
+function cropSrc(pi,B){const cv=$('#pc'+pi);if(!cv)return null;const sc=ed.sc[pi]||cv.width/ed.sizes[pi][0],c=document.createElement('canvas');c.width=Math.max(1,Math.round(B.w*sc));c.height=Math.max(1,Math.round(B.h*sc));c.getContext('2d').drawImage(cv,B.x*sc,B.y*sc,B.w*sc,B.h*sc,0,0,c.width,c.height);clearWhite(c);return c.toDataURL('image/png')}
+function clearWhite(c){const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4){const m=Math.min(p[i],p[i+1],p[i+2]);if(m>=245)p[i+3]=0;else if(m>225)p[i+3]=Math.round(p[i+3]*(245-m)/20)}x.putImageData(d,0,0)}
 async function pngBlob(src){const im=new Image();im.src=src;await im.decode();const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);return await new Promise(r=>c.toBlob(r,'image/png'))}
 async function clipSet(o){CLIPI=Object.assign({id:Date.now().toString(36),n:0},o);
   clipQ=CLIPI;let ok=false;try{ok=document.execCommand('copy')}catch(_){}clipQ=null;
