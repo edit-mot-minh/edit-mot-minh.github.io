@@ -823,9 +823,12 @@ let b0=-1,b1=-1,sx0=0,sx1=0;
 for(let y=0;y<hh;y++){const g=seg(y);if(g){if(b0<0){b0=y;sx0=g[0];sx1=g[1]}else{sx0=Math.min(sx0,g[0]);sx1=Math.max(sx1,g[1])}b1=y}else if(b0>=0)break}
 if(b0<0||(b1-b0+1)>Math.max(3,.24*s))return null;
 if(sx0<=1&&sx1>=w-2)return null;
-let r=0,g=0,b=0,n=0;for(let y=b0;y<=b1;y++)for(let x=sx0;x<=sx1;x++)if(dark(x,y)){const i=(y*w+x)*4;r+=d[i];g+=d[i+1];b+=d[i+2];n++}
-if(!n)return null;
-return{x0:(X0+sx0)/sc,x1:(X0+sx1+1)/sc,y0:(Y0+b0)/sc,y1:(Y0+b1+1)/sc,c:hex(r/n,g/n,b/n)};
+/* màu = điểm đậm nhất (đường mảnh bị khử răng cưa nên trung bình sẽ ra xám); độ dày & vị trí theo độ phủ thực của từng hàng */
+const yy0=Math.max(0,b0-1),yy1=Math.min(hh-1,b1+1),df=(x,y)=>{const i=(y*w+x)*4;return Math.abs(d[i]-bg[0])+Math.abs(d[i+1]-bg[1])+Math.abs(d[i+2]-bg[2])};
+let mx=0,mi=-1;for(let y=b0;y<=b1;y++)for(let x=sx0;x<=sx1;x++){const v=df(x,y);if(v>mx){mx=v;mi=(y*w+x)*4}}
+if(mi<0||!mx)return null;let cov=0,cy=0;for(let y=yy0;y<=yy1;y++){let t=0;for(let x=sx0;x<=sx1;x++)t+=Math.min(1,df(x,y)/mx);t/=(sx1-sx0+1);cov+=t;cy+=t*(y+.5)}
+const th=Math.max(.5,cov),mid=cy/cov;
+return{x0:(X0+sx0)/sc,x1:(X0+sx1+1)/sc,y0:(Y0+mid-th/2)/sc,y1:(Y0+mid+th/2)/sc,c:hex(d[mi],d[mi+1],d[mi+2]),cy0:(Y0+b0)/sc,cy1:(Y0+b1+1)/sc};
 }
 /* ảnh đã bị che trắng (vd. ảnh cũ trong bản đã sửa) thì không coi là ảnh nữa */
 function blankBox(c,sc,B){try{const x=Math.max(0,Math.floor(B.x*sc)),y=Math.max(0,Math.floor(B.y*sc)),w=Math.min(c.width-x,Math.ceil(B.w*sc)),h=Math.min(c.height-y,Math.ceil(B.h*sc));if(w<2||h<2)return false;const d=c.getContext('2d').getImageData(x,y,w,h).data;let ink=0,n=0;const st=Math.max(1,Math.floor(Math.sqrt(w*h/40000)));for(let j=0;j<h;j+=st)for(let i=0;i<w;i+=st){const k=(j*w+i)*4;n++;if(Math.min(d[k],d[k+1],d[k+2])<235)ink++}return ink/n<.004}catch(e){return false}}
@@ -1165,7 +1168,7 @@ if(a.t==='fix'){
 const ff=fixFam(a),f=`${ff.st} ${ff.w} ${a.size}px ${ff.f}`;try{await document.fonts.load(f,a.text)}catch(e){}
 x.font=f;x.fillStyle=a.bg;const tw=x.measureText(a.text).width;
 if(a.x!==a.ox||a.y!==a.oy||tw>a.w0)x.fillRect(a.x-.5,a.y-(a.oy-a.wy),tw+1,a.wh);
-x.fillStyle=a.color;x.textBaseline='alphabetic';x.fillText(a.text,a.x,a.y);if(a.ul2&&!a.ul)x.fillRect(a.x,a.y+a.size*.1,tw,Math.max(.6,a.size*.06));
+x.fillStyle=a.color;x.textBaseline='alphabetic';x.fillText(a.text,a.x,a.y);if(a.ul2&&!a.ul)x.fillRect(a.x,a.y+a.size*.1,tw,Math.max(.6,a.size*.06));if(a.ul&&!a.noUl&&a.text.trim()){const U=a.ul,lead=Math.max(0,a.ox-U.x0),trail=Math.max(0,U.x1-(a.ox+a.w0));x.fillStyle=U.c;x.fillRect(a.x-lead,U.y0+(a.y-a.oy),tw+lead+trail,U.y1-U.y0)}
 }else if(a.t==='text'){
 const f=`${a.italic?'italic ':''}${a.bold?700:400} ${a.size}px ${TXF}`;try{await document.fonts.load(f,a.text)}catch(e){}
 x.font=f;x.fillStyle=a.color;x.textBaseline='alphabetic';const bl=a.y+kOf(TXF,1.25)*a.size;
@@ -1185,6 +1188,73 @@ else if(F.tu.lastChar!==undefined){for(let c=F.tu.firstChar||0;c<=F.tu.lastChar;
 }
 const out=[];for(const ch of text){const c=inv.get(ch);if(c===undefined)return null;out.push(c)}return out;
 }
+const VF={serif:['LiberationSerif-Regular','LiberationSerif-Bold','LiberationSerif-Italic','LiberationSerif-BoldItalic'],sans:['LiberationSans-Regular','LiberationSans-Bold','LiberationSans-Italic','LiberationSans-BoldItalic'],mono:['LiberationMono-Regular','LiberationMono-Bold','LiberationMono-Regular','LiberationMono-Bold']};
+const TTFc={};
+async function ttfGet(name){if(TTFc[name])return TTFc[name];const r=await fetch('fonts/'+name+'.ttf');if(!r.ok)throw new Error('Không tải được phông chữ '+name);return TTFc[name]=ttfParse(new Uint8Array(await r.arrayBuffer()))}
+function ttfParse(b){const v=new DataView(b.buffer,b.byteOffset,b.byteLength),n=v.getUint16(4),T={};
+  for(let i=0;i<n;i++){const o=12+i*16;T[String.fromCharCode(b[o],b[o+1],b[o+2],b[o+3])]={off:v.getUint32(o+8),len:v.getUint32(o+12)}}
+  const hd=T.head.off,upm=v.getUint16(hd+18),bbox=[v.getInt16(hd+36),v.getInt16(hd+38),v.getInt16(hd+40),v.getInt16(hd+42)],locFmt=v.getInt16(hd+50);
+  const hh=T.hhea.off,asc=v.getInt16(hh+4),desc=v.getInt16(hh+6),nhm=v.getUint16(hh+34),numG=v.getUint16(T.maxp.off+4);
+  const adv=new Uint16Array(numG);for(let g=0;g<numG;g++)adv[g]=v.getUint16(T.hmtx.off+4*Math.min(g,nhm-1));
+  const cmap=new Map(),co=T.cmap.off,nt=v.getUint16(co+2);let best=null;
+  for(let i=0;i<nt;i++){const pid=v.getUint16(co+4+i*8),eid=v.getUint16(co+6+i*8),o=co+v.getUint32(co+8+i*8),fmt=v.getUint16(o);
+    if(fmt===12&&(pid===3&&eid===10||pid===0))best={o,fmt};else if(fmt===4&&(pid===3&&eid===1||pid===0)&&(!best||best.fmt!==12))best={o,fmt}}
+  if(best&&best.fmt===4){const o=best.o,seg=v.getUint16(o+6)/2,ec=o+14,sc=ec+seg*2+2,dl=sc+seg*2,ro=dl+seg*2;
+    for(let s=0;s<seg;s++){const e=v.getUint16(ec+s*2),st=v.getUint16(sc+s*2),d=v.getInt16(dl+s*2),r=v.getUint16(ro+s*2);
+      for(let c=st;c<=e&&c!==0xFFFF;c++){let g;if(!r)g=(c+d)&0xFFFF;else{g=v.getUint16(ro+s*2+r+(c-st)*2);if(g)g=(g+d)&0xFFFF}if(g)cmap.set(c,g)}}}
+  else if(best){const o=best.o,ng=v.getUint32(o+12);for(let i=0;i<ng;i++){const s=v.getUint32(o+16+i*12),e=v.getUint32(o+20+i*12),g0=v.getUint32(o+24+i*12);for(let c=s;c<=e;c++)cmap.set(c,g0+c-s)}}
+  let cap=asc*.7;const os=T['OS/2'];if(os&&os.len>=90&&v.getUint16(os.off)>=2)cap=v.getInt16(os.off+88);
+  const ital=T.post?v.getInt32(T.post.off+4)/65536:0;
+  return{b,v,T,upm,bbox,locFmt,asc,desc,numG,adv,cmap,cap,ital}}
+function ttfSubset(F,gids){const{b,v,T}=F,loca=i=>F.locFmt?v.getUint32(T.loca.off+i*4):v.getUint16(T.loca.off+i*2)*2;
+  const keep=new Set([0,...gids]),st=[...keep];
+  while(st.length){const g=st.pop(),s=loca(g),e=loca(g+1);if(e<=s)continue;const o=T.glyf.off+s;if(v.getInt16(o)>=0)continue;let p=o+10;
+    for(;;){const fl=v.getUint16(p),cg=v.getUint16(p+2);if(!keep.has(cg)){keep.add(cg);st.push(cg)}p+=4+(fl&1?4:2);if(fl&8)p+=2;else if(fl&0x40)p+=4;else if(fl&0x80)p+=8;if(!(fl&0x20))break}}
+  const parts=[],locs=new Uint32Array(F.numG+1);let pos=0;
+  for(let g=0;g<F.numG;g++){locs[g]=pos;if(!keep.has(g))continue;const s=loca(g),e=loca(g+1);if(e>s){parts.push(b.subarray(T.glyf.off+s,T.glyf.off+e));pos+=e-s;if(pos&3){const pd=4-(pos&3);parts.push(new Uint8Array(pd));pos+=pd}}}
+  locs[F.numG]=pos;const glyf=new Uint8Array(pos);{let o=0;for(const q of parts){glyf.set(q,o);o+=q.length}}
+  const loc2=new Uint8Array((F.numG+1)*4);{const dv=new DataView(loc2.buffer);for(let i=0;i<=F.numG;i++)dv.setUint32(i*4,locs[i])}
+  const head=b.slice(T.head.off,T.head.off+T.head.len);{const dv=new DataView(head.buffer);dv.setInt16(50,1);dv.setUint32(8,0)}
+  const tabs={head,glyf,loca:loc2};for(const t of['hhea','maxp','hmtx','cvt ','fpgm','prep','OS/2','name','cmap'])if(T[t])tabs[t]=b.slice(T[t].off,T[t].off+T[t].len);
+  if(T.post){const p=b.slice(T.post.off,T.post.off+32);new DataView(p.buffer).setUint32(0,0x00030000);tabs.post=p}
+  const tags=Object.keys(tabs).sort(),nt=tags.length;let es=0;while((1<<(es+1))<=nt)es++;const sr=(1<<es)*16;let off=12+16*nt;
+  const out=new Uint8Array(off+tags.reduce((s,t)=>s+((tabs[t].length+3)&~3),0)),dv=new DataView(out.buffer);
+  dv.setUint32(0,0x00010000);dv.setUint16(4,nt);dv.setUint16(6,sr);dv.setUint16(8,es);dv.setUint16(10,nt*16-sr);
+  tags.forEach((t,i)=>{const d=tabs[t],r=12+i*16;for(let k=0;k<4;k++)out[r+k]=t.charCodeAt(k);let sum=0;for(let k=0;k<d.length;k+=4)sum=(sum+(((d[k]||0)<<24)|((d[k+1]||0)<<16)|((d[k+2]||0)<<8)|(d[k+3]||0)))>>>0;
+    dv.setUint32(r+4,sum);dv.setUint32(r+8,off);dv.setUint32(r+12,d.length);out.set(d,off);off+=(d.length+3)&~3});
+  return out}
+function vFontObj(d,F,name,used){const L=PDFLib,ctx=d.context,gids=[...used.keys()].sort((a,b)=>a-b),k=1000/F.upm,sub=ttfSubset(F,gids);
+  const tag=Array.from({length:6},(_,i)=>String.fromCharCode(65+((name.length*7+i*5+gids.length)%26))).join('')+'+'+name;
+  const ff=ctx.register(ctx.flateStream(sub,{Length1:sub.length}));
+  const fd=ctx.register(ctx.obj({Type:'FontDescriptor',FontName:tag,Flags:F.ital?96:32,FontBBox:F.bbox.map(x=>Math.round(x*k)),ItalicAngle:F.ital,Ascent:Math.round(F.asc*k),Descent:Math.round(F.desc*k),CapHeight:Math.round(F.cap*k),StemV:80,FontFile2:ff}));
+  const W=[];for(const g of gids)W.push(g,[Math.round(F.adv[g]*k)]);
+  const cid=ctx.register(ctx.obj({Type:'Font',Subtype:'CIDFontType2',BaseFont:tag,CIDSystemInfo:{Registry:L.PDFString.of('Adobe'),Ordering:L.PDFString.of('Identity'),Supplement:0},FontDescriptor:fd,W,CIDToGIDMap:'Identity',DW:1000}));
+  const h4=n=>n.toString(16).padStart(4,'0'),u16=s=>{let o='';for(const ch of s){const c=ch.codePointAt(0);if(c>0xFFFF){const x=c-0x10000;o+=h4(0xD800+(x>>10))+h4(0xDC00+(x&1023))}else o+=h4(c)}return o};
+  let cm='/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n';
+  for(let i=0;i<gids.length;i+=100){const ch=gids.slice(i,i+100);cm+=ch.length+' beginbfchar\n'+ch.map(g=>`<${h4(g)}> <${u16(used.get(g))}>`).join('\n')+'\nendbfchar\n'}
+  cm+='endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend';
+  const tu=ctx.register(ctx.flateStream(new TextEncoder().encode(cm)));
+  return ctx.obj({Type:'Font',Subtype:'Type0',BaseFont:tag,Encoding:'Identity-H',DescendantFonts:[cid],ToUnicode:tu})}
+/* chữ sửa: ký tự nào phông gốc có thì dùng phông gốc, ký tự thiếu (vd. chữ có dấu, số chưa từng xuất hiện) lấy từ phông Unicode gần giống */
+async function vfGet(d,vfs,a){const k=VF[a.fam==='serif'?'serif':a.fam==='mono'?'mono':'sans'][(a.bold?1:0)+(a.italic?2:0)];
+  if(!vfs[k])vfs[k]={F:await ttfGet(k),used:new Map(),ref:d.context.nextRef(),pk:new Map(),name:k};return vfs[k]}
+async function mixPlan(d,pg,a,vfs){
+  const F=a.fk&&ed.fonts[a.fk],txt=(a.text||'').replace(/\n/g,' ');let key=null;
+  if(F&&!a.sty&&F.data){try{key=origKey(pg,F)}catch(e){}}
+  let V=null;const seg=[];let tw=0;
+  for(const ch of txt){let cd=null;if(key){const c=origCodes(F,ch);if(c)cd=c[0]}
+    if(cd!=null){const w=advOf(F,a,[cd]).tw;seg.push({o:1,cd,w,ch});tw+=w;continue}
+    if(!V){try{V=await vfGet(d,vfs,a)}catch(e){console.warn(e);return null}}
+    const g=V.F.cmap.get(ch.codePointAt(0));if(!g&&ch.trim())return null;const gg=g||0;
+    const w=V.F.adv[gg]/V.F.upm*a.size;seg.push({o:0,g:gg,w,ch});tw+=w}
+  return{seg,key,F,V,tw}}
+function writeMix(pg,a,X,Y,r,P){const L=PDFLib,t=r*Math.PI/180,c=Math.cos(t),s=Math.sin(t),col=rgbH(a.color),ops=[L.pushGraphicsState(),L.setFillingRgbColor(col.red,col.green,col.blue),L.beginText()];
+  let vk=null;if(P.V){vk=P.V.pk.get(pg);if(!vk){vk=pg.node.newFontDictionary('EPAv',P.V.ref).toString().slice(1);P.V.pk.set(pg,vk)}}
+  let dx=0,i=0;const S=P.seg;
+  while(i<S.length){const o=S[i].o;let j=i,hex='',w=0;while(j<S.length&&S[j].o===o){const q=S[j];if(o)hex+=q.cd.toString(16).padStart(P.F.comp?4:2,'0');else{hex+=q.g.toString(16).padStart(4,'0');if(!P.V.used.has(q.g))P.V.used.set(q.g,q.ch)}w+=q.w;j++}
+    ops.push(L.setFontAndSize(o?P.key:vk,a.size),L.setTextMatrix(c,s,-s,c,X+dx*c,Y+dx*s),L.showText(L.PDFHexString.of(hex)));dx+=w;i=j}
+  ops.push(L.endText(),L.popGraphicsState());pg.pushOperators(...ops)}
+function vfDone(d,vfs){for(const k in vfs){const V=vfs[k];if(!V.used.size)V.used.set(0,' ');d.context.assign(V.ref,vFontObj(d,V.F,k.replace(/[^A-Za-z0-9-]/g,''),V.used))}}
 function origKey(pg,F){
 const L=PDFLib,ctx=pg.doc.context,PN=x=>L.PDFName.of(x),full=String(F.name||'').replace(/^\//,''),want=normN(full);
 const nameOf=dict=>{let bf=dict.get(PN('BaseFont'));if(bf instanceof L.PDFRef)bf=ctx.lookup(bf);if(!bf)return null;return bf.decodeText?bf.decodeText():bf.toString().replace(/^\//,'')};
@@ -1233,7 +1303,7 @@ return cache[a.img]=im;
 /* mục chữ chưa đổi gì (vd. chỉ được gom nhóm rồi để nguyên) thì giữ nguyên bản gốc, không ghi đè */
 const fixSame=a=>a.size0!=null&&a.text===a.orig&&a.x===a.ox&&a.y===a.oy&&a.size===a.size0&&a.color===a.color0&&!a.sty&&!!a.bold===!!a.bold0&&!!a.italic===!!a.italic0&&!a.ul2&&!a.noUl;
 async function buildEdited(preview,only){
-const d=await PDFLib.PDFDocument.load(ed.buf.slice(0),{ignoreEncryption:true}),pages=d.getPages(),fc={},ic={};
+const d=await PDFLib.PDFDocument.load(ed.buf.slice(0),{ignoreEncryption:true}),pages=d.getPages(),fc={},ic={},vfs={};
 const used=ed.items.map((l,i)=>(only?only.includes(i):true)&&l.some(a=>!preview||a.t==='fix'||a.rm!=null)?i:-1).filter(i=>i>=0);
 for(let k=0;k<used.length;k++){
 const pi=used[k];if(!preview)P(k,used.length,'Đang ghi trang');
@@ -1256,15 +1326,15 @@ pg.drawSvgPath(pathD(a.pts),o);
 const im=await embImg(d,a,ic),p=mp(a.x,a.y+a.h);pg.drawImage(im,{x:p.x,y:p.y,width:a.w,height:a.h,rotate:rot});
 }else if(a.t==='fix'){
 if(fixSame(a))continue;
-rect(a.wx,a.wy,a.ww,a.wh,{color:rgbH(a.bg)});const U=a.ul;if(U)rect(U.x0-.6,U.y0-.6,U.x1-U.x0+1.2,U.y1-U.y0+1.2,{color:rgbH(a.bg)});if(!a.text)continue;
+rect(a.wx,a.wy,a.ww,a.wh,{color:rgbH(a.bg)});const U=a.ul;if(U)rect(U.x0-.6,(U.cy0??U.y0)-.6,U.x1-U.x0+1.2,(U.cy1??U.y1)-(U.cy0??U.y0)+1.2,{color:rgbH(a.bg)});if(!a.text)continue;
 const p=mp(a.x,a.y),moved=a.x!==a.ox||a.y!==a.oy;
 const F=a.fk&&ed.fonts[a.fk],codes=a.sty?null:origCodes(F,a.text);let tw=null;
 if(codes&&F)tw=advOf(F,a,codes).tw;
-let f=null,okey=null;try{okey=tw!==null&&origKey(pg,F)}catch(e){console.warn(e)}if(tw===null||!okey){tw=null;f=await fontFor(d,a,fc);if(!f){ras.push(a);continue}tw=f.widthOfTextAtSize(a.text,a.size)}
+let f=null,okey=null,MP=null;try{okey=tw!==null&&origKey(pg,F)}catch(e){console.warn(e)}if(tw===null||!okey){tw=null;f=await fontFor(d,a,fc);if(f)tw=f.widthOfTextAtSize(a.text,a.size);else{MP=await mixPlan(d,pg,a,vfs);if(!MP){ras.push(a);continue}tw=MP.tw}}
 if(moved||tw>a.w0+.5)rect(a.x-.5,a.y-(a.oy-a.wy),tw+1,a.wh,{color:rgbH(a.bg)});
 if(!U&&a.ul2&&a.text.trim())rect(a.x,a.y+a.size*.1,tw,Math.max(.6,a.size*.06),{color:rgbH(a.color)});
 if(U&&!a.noUl&&a.text.trim()){const lead=Math.max(0,a.ox-U.x0),trail=Math.max(0,U.x1-(a.ox+a.w0)),dy=a.y-a.oy;rect(a.x-lead,U.y0+dy,tw+lead+trail,U.y1-U.y0,{color:rgbH(U.c)})}
-let ok=false;if(!f){try{ok=writeOrig(pg,a,p.x,p.y,r)!==null}catch(e){console.warn(e)}if(!ok){f=await fontFor(d,a,fc);if(!f){ras.push(a);continue}}}
+let ok=false;if(MP){writeMix(pg,a,p.x,p.y,r,MP);ok=true}else if(!f){try{ok=writeOrig(pg,a,p.x,p.y,r)!==null}catch(e){console.warn(e)}if(!ok){f=await fontFor(d,a,fc);if(!f){MP=await mixPlan(d,pg,a,vfs);if(MP)writeMix(pg,a,p.x,p.y,r,MP);else{ras.push(a);continue}}}}
 if(f)pg.drawText(a.text,{x:p.x,y:p.y,size:a.size,font:f,color:rgbH(a.color),rotate:rot});
 }else if(a.t==='text'){
 const f=await fontFor(d,{fam:'sans',bold:!!a.bold,italic:!!a.italic,text:a.text},fc);if(!f){ras.push(a);continue}
@@ -1278,6 +1348,7 @@ const x=c.getContext('2d');x.scale(c.width/W,c.height/H);for(const a of ras)awai
 const img=await d.embedPng(await cbytes(c)),v=vsize(pg,b);place(pg,img,v.W/2,v.H/2,v.W,v.H,0,1,b);
 }
 }
+vfDone(d,vfs);
 return d;
 }
 async function runEdit(fs){
