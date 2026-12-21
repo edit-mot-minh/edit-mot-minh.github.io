@@ -2055,7 +2055,7 @@ if(b.dataset.seg!==undefined){const seg=b.closest('.seg'),s=seg&&seg._sel;if(!s)
 if(b.dataset.g){orgG(b.dataset.g);return}
 });
 let ldT=null;function flash(ms){const o=$('#ldOv');if(!o)return;o.classList.add('on');clearTimeout(ldT);ldT=setTimeout(()=>o.classList.remove('on'),ms||200)}
-document.addEventListener('click',e=>{const b=e.target.closest('#nav .tc,#wgrid .wc,#wtools button,#libList .li,#flist .otools button,#flist .pb button,#dlBtn,#run,.cmdi');if(!b||b.disabled)return;if(b.closest('.cw')||b.closest('.more')||b.dataset.hc||b.dataset.fx||b.dataset.ef||b.id==='wheelBtn'||b.dataset.ea==='undo')return;flash(200)},true);
+document.addEventListener('click',e=>{const b=e.target.closest('#nav .tc,#wgrid .wc,#wtools button,#libList .li,#flist .otools button,#flist .pb button,#dlBtn,#run,.cmdi');if(!b||b.disabled)return;if(e.target.closest('#libList [data-la],#libList .ren')||(b.matches('#libList .li')&&e.detail>=2)||b.closest('.cw')||b.closest('.more')||b.dataset.hc||b.dataset.fx||b.dataset.ef||b.id==='wheelBtn'||b.dataset.ea==='undo')return;flash(200)},true);
 function fitBar(){
 const bar=$('#wbar'),t=$('#wtools');if(!bar||!t)return;
 const L=['c1','c2','c3','c4','c5'];bar.classList.remove(...L);
