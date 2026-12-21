@@ -1186,15 +1186,16 @@ else if(F.tu.lastChar!==undefined){for(let c=F.tu.firstChar||0;c<=F.tu.lastChar;
 const out=[];for(const ch of text){const c=inv.get(ch);if(c===undefined)return null;out.push(c)}return out;
 }
 function origKey(pg,F){
-const res=pg.node.Resources&&pg.node.Resources();if(!res)return null;
-const fd=res.lookupMaybe(PDFLib.PDFName.of('Font'),PDFLib.PDFDict);if(!fd)return null;const want=normN(F.name);
-for(const [k,ref] of fd.entries()){
-const dict=pg.doc.context.lookup(ref);if(!(dict instanceof PDFLib.PDFDict))continue;
-const bf=dict.get(PDFLib.PDFName.of('BaseFont'));if(!bf||normN(bf.decodeText?bf.decodeText():bf.toString().slice(1))!==want)continue;
-if(F.comp){const en=dict.get(PDFLib.PDFName.of('Encoding'));if(!en||en.toString()!=='/Identity-H')continue}
-return k.toString().slice(1);
-}
-return null;
+const L=PDFLib,ctx=pg.doc.context,PN=x=>L.PDFName.of(x),full=String(F.name||'').replace(/^\//,''),want=normN(full);
+const nameOf=dict=>{let bf=dict.get(PN('BaseFont'));if(bf instanceof L.PDFRef)bf=ctx.lookup(bf);if(!bf)return null;return bf.decodeText?bf.decodeText():bf.toString().replace(/^\//,'')};
+const okEnc=dict=>{if(!F.comp)return true;let en=dict.get(PN('Encoding'));if(en instanceof L.PDFRef)en=ctx.lookup(en);return!!en&&en.toString()==='/Identity-H'};
+const scan=node=>{const res=node.Resources&&node.Resources();const fd=res&&res.lookupMaybe(PN('Font'),L.PDFDict);if(!fd)return[];const out=[];
+  for(const [k,ref] of fd.entries()){const dict=ctx.lookup(ref);if(!(dict instanceof L.PDFDict)||!okEnc(dict))continue;const nm=nameOf(dict);if(!nm)continue;
+    if(nm===full)out.unshift({k:k.toString().slice(1),ref,ex:1});else if(normN(nm)===want)out.push({k:k.toString().slice(1),ref,ex:0})}return out};
+const here=scan(pg.node);if(here.length&&(here[0].ex||here.length===1))return here[0].k;
+/* không có trên trang này (hoặc trùng tên mà khác bản thu gọn): lấy đúng phông từ trang khác rồi gắn vào trang này */
+for(const p2 of pg.doc.getPages()){if(p2===pg)continue;const c=scan(p2.node);if(c.length&&c[0].ex){const key=pg.node.newFontDictionary('EPAo',c[0].ref instanceof L.PDFRef?c[0].ref:ctx.register(c[0].ref));return key.toString().slice(1)}}
+return here.length?here[0].k:null;
 }
 /* glyph advances for writing with the file's own font. Some PDFs (often ones already edited by another tool) give a glyph
    a width of 0 in the font's /Widths, so the next letter would land on top of it: measure the real advance instead and
